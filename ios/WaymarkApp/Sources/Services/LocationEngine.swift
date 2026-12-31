@@ -20,6 +20,7 @@ final class LocationEngine: NSObject, ObservableObject {
     private let manager = CLLocationManager()
     private let motionManager = CMMotionActivityManager()
     private var monitor: CLMonitor?
+    private var monitorInitTask: Task<CLMonitor, Never>?
     private var monitorTask: Task<Void, Never>?
     private var monitoredZones: [MonitoredSafeZone] = []
     private var isDriving = false
@@ -80,16 +81,22 @@ final class LocationEngine: NSObject, ObservableObject {
 
     private func configureGeofences(_ zones: [MonitoredSafeZone]) async {
         // Skip initializing CLMonitor until there is at least one Safe Zone to monitor (or an existing one to clear).
-        if zones.isEmpty && monitor == nil {
+        if zones.isEmpty && monitorInitTask == nil && monitor == nil {
             return
         }
 
         let mon: CLMonitor
         if let existing = monitor {
             mon = existing
+        } else if let inFlight = monitorInitTask {
+            mon = await inFlight.value
         } else {
-            // Apple forbids dots in CLMonitor identifiers (triggers NSAssertionHandler crash).
-            mon = await CLMonitor("WaymarkSafeZones")
+            // Serialize CLMonitor creation: CoreLocation asserts if two instances share the same name concurrently.
+            let task = Task { @MainActor in
+                await CLMonitor("WaymarkSafeZones")
+            }
+            monitorInitTask = task
+            mon = await task.value
             monitor = mon
             startListening(to: mon)
         }
