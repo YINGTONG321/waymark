@@ -71,11 +71,17 @@ final class LocationEngine: NSObject, ObservableObject {
     }
 
     private func configureGeofences(_ zones: [MonitoredSafeZone]) async {
+        // Skip initializing CLMonitor until there is at least one Safe Zone to monitor (or an existing one to clear).
+        if zones.isEmpty && monitor == nil {
+            return
+        }
+
         let mon: CLMonitor
         if let existing = monitor {
             mon = existing
         } else {
-            mon = await CLMonitor("org.selfspace.waymark.safezones")
+            // Apple forbids dots in CLMonitor identifiers (triggers NSAssertionHandler crash).
+            mon = await CLMonitor("WaymarkSafeZones")
             monitor = mon
             startListening(to: mon)
         }
