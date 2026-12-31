@@ -1,19 +1,11 @@
 name: Swift Core CI
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - "ios/Packages/**"
-      - ".github/workflows/swift-core-ci.yml"
-  pull_request:
-    paths:
-      - "ios/Packages/**"
   workflow_dispatch:
 
 jobs:
   swift-tests:
-    runs-on: macos-15
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 

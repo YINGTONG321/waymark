@@ -53,11 +53,26 @@ Waymark is **server-agnostic HTTPS** and hardened for public exposure (Ed25519 s
 
 ## Building & Sideloading the iOS App (No Mac Required)
 
-GitHub Actions automatically builds an unsigned `Waymark.ipa` on macOS runners (`.github/workflows/ios-build.yml`).
+### Option A: Local Linux → iPhone via `xtool` (Recommended for Development)
 
-1. Go to the **Actions** tab -> **iOS Build** -> download the `Waymark-unsigned-ipa` artifact.
-2. Sideload onto your iPhone using **SideStore**, **AltStore**, or **Sideloadly**.
-3. Works 100% without a paid Apple Developer account or APNs in v1.
+Build, sign (even with a free Apple ID), and deploy directly to a USB-connected iPhone from Linux using [`xtool`](https://github.com/xtool-org/xtool):
+
+```bash
+# One-time setup (Apple ID auth + iOS Darwin SDK)
+xtool setup
+
+# Build and run directly on your connected iPhone
+cd ios/WaymarkApp
+xtool dev
+```
+
+### Option B: GitHub Actions macOS `.ipa` Build (Manual / Final Builds)
+
+`iOS Build (.ipa)` (`.github/workflows/ios-build.yml`) is manual-only (`workflow_dispatch`) so macOS runners don't slow down development PRs. Run it from the **Actions** tab whenever you want an unsigned `Waymark.ipa` artifact to sideload via **SideStore**, **AltStore**, or **Sideloadly**.
+
+### Option C: Xcode on macOS
+
+`ios/WaymarkApp/project.yml` is kept in sync for XcodeGen (`xcodegen generate`) if you want to build or archive from Xcode later.
 
 ## Documentation
 

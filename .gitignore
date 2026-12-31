@@ -9,7 +9,9 @@ build/
 *.dSYM.zip
 *.dSYM
 .swiftpm/
+.build/
 ios/Packages/*/.build/
+ios/WaymarkApp/xtool/
 
 # Go & SQLite
 server/waymarkd
