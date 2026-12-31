@@ -32,26 +32,83 @@ waymark/
 
 ## Quick Start (Self-Hosted Server on Proxmox)
 
-### Option A: Docker Compose
+`waymarkd` is a single static Go binary backed by embedded SQLite (WAL mode). It requires no external Postgres or Redis containers and uses **<25 MB RAM** at runtime.
 
-```bash
-cd deploy
-docker compose up -d
-docker compose logs -f waymark
-```
+### Option A: Native Proxmox LXC (Recommended — Lightest)
 
-On first run, `waymarkd` prints a one-time **Bootstrap QR / Token**. Open the Waymark iOS app, tap **Set Up New Family**, scan the QR code, and save your printable **Recovery Key**.
+1. **Create an unprivileged LXC in Proxmox:**
+   - **Template:** Debian 12 (Bookworm) or Ubuntu 24.04
+   - **Resources:** 1 vCPU, **512 MB RAM** *(needed briefly while Go compiles; runtime is <25 MB)*, 4 GB disk
+   - **Network:** DHCP or static IP on your homelab VLAN/bridge
 
-### Option B: Proxmox LXC (Debian/Ubuntu)
+2. **Run the installer inside the LXC console** (replace `WAYMARK_PUBLIC_URL` with the HTTPS URL your family's iPhones will connect to):
+   ```bash
+   apt-get update && apt-get install -y curl
+   WAYMARK_PUBLIC_URL="https://waymark.example.com" \
+   WAYMARK_TRUST_PROXY="true" \
+   bash -c "$(curl -fsSL https://raw.githubusercontent.com/YINGTONG321/waymark/main/deploy/proxmox/install-lxc.sh)"
+   ```
+   *(If deploying before `main` has the initial PR merged, clone the repo and run `deploy/proxmox/install-lxc.sh` locally.)*
 
-See [deploy/proxmox/install-lxc.sh](deploy/proxmox/install-lxc.sh) for a lightweight systemd installation inside a minimal LXC container.
+   The script builds `/usr/local/bin/waymarkd`, creates a dedicated `waymark` system user, stores the SQLite database at `/var/lib/waymark/waymark.db`, and starts a hardened `systemd` unit (`waymarkd.service`) listening on port `8080`.
 
-### Connectivity
+3. **Retrieve your one-time Setup URI / Token:**
+   ```bash
+   systemctl status waymarkd
+   journalctl -u waymarkd -n 30 --no-pager
+   ```
+   Look for the `WAYMARK FIRST-TIME SETUP` banner containing `waymark://bootstrap?url=...&token=...`.
 
-Waymark is **server-agnostic HTTPS** and hardened for public exposure (Ed25519 signed requests, replay protection, strict rate limiting, zero-knowledge E2EE):
-- **Cloudflare Tunnel / Tailscale Funnel**: Zero open router ports, zero battery overhead on family phones.
-- **Reverse Proxy (Caddy / Traefik / Nginx)**: Point your custom domain to port `8080`.
-- **Private Tailscale / WireGuard**: Works seamlessly over your tailnet URL as well.
+4. **Updating & Backups:**
+   - **Update:** Re-run `/opt/waymark/deploy/proxmox/install-lxc.sh` with the same environment variables (pulls latest code, rebuilds, and restarts).
+   - **Backups:** Standard Proxmox LXC snapshots / Proxmox Backup Server cover `/var/lib/waymark/waymark.db` automatically. Because all stored payloads are end-to-end encrypted, backups contain zero plaintext location data.
+
+### Option B: Docker Compose (Proxmox VM or LXC with Nesting)
+
+> If running Docker inside an unprivileged Proxmox LXC, enable **Nesting** first (`LXC → Options → Features → Nesting`).
+
+1. **Clone the repository and configure your public URL:**
+   ```bash
+   git clone https://github.com/YINGTONG321/waymark.git
+   cd waymark/deploy
+   ```
+   Edit [deploy/docker-compose.yml](deploy/docker-compose.yml) and set:
+   - `WAYMARK_PUBLIC_URL`: your HTTPS URL (e.g. `https://waymark.example.com`)
+   - `WAYMARK_TRUST_PROXY`: `"true"` if behind Cloudflare Tunnel / Caddy / Traefik / Nginx (so per-IP rate limiting reads real client IPs)
+
+2. **Start the container and view the one-time Setup URI:**
+   ```bash
+   docker compose up -d
+   docker compose logs -f waymark
+   ```
+
+### Exposing HTTPS to Family iPhones
+
+Waymark iOS enforces **HTTPS** (plain HTTP is rejected except for `localhost`). Because all locations, Safe Zones, and names are end-to-end encrypted on-device and all API calls are Ed25519-signed with replay protection, any of these setups work safely:
+
+- **Cloudflare Tunnel (zero open router ports):** Create a tunnel pointing `waymark.example.com` → `http://<LXC-IP>:8080` and keep `WAYMARK_TRUST_PROXY=true`.
+- **Tailscale Funnel / Serve:**
+  - Public HTTPS (no VPN needed on family phones): `tailscale funnel 8080`
+  - Tailnet-only HTTPS (requires Tailscale on family phones): `tailscale serve 8080`
+- **Reverse Proxy (Caddy / Traefik / Nginx Proxy Manager):**
+  Example `Caddyfile`:
+  ```caddyfile
+  waymark.example.com {
+      reverse_proxy <LXC-IP>:8080
+  }
+  ```
+  *(Live foreground updates use Server-Sent Events on `/v1/events`; `waymarkd` sends `X-Accel-Buffering: no` automatically.)*
+
+### Claiming Family Leader & Locking Setup
+
+1. Verify the server is reachable over HTTPS:
+   ```bash
+   curl https://waymark.example.com/healthz
+   # Expected: {"bootstrapped":false,"status":"ok"}
+   ```
+2. Open **Waymark** on the Family Leader's iPhone → **Set Up Server**, paste (or scan) the `waymark://bootstrap?...` URI from the server logs, and tap **Claim Family Leader**.
+3. **Save your printable Recovery Key** (`WMK-XXXX-...`) somewhere safe—it is the only way to recover Leader access if you lose your iPhone.
+4. Once claimed, `/v1/bootstrap` permanently locks itself (`/healthz` now reports `"bootstrapped":true`) so no one else can claim the server.
 
 ## Building & Sideloading the iOS App (No Mac Required)
 
