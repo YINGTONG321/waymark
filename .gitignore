@@ -10,6 +10,7 @@ build/
 *.dSYM
 .swiftpm/
 .build/
+.bsp/
 ios/Packages/*/.build/
 ios/WaymarkApp/xtool/
 

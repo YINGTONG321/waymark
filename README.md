@@ -4,6 +4,8 @@
 
 **Waymark** is a self-hosted, ultra-low-battery, end-to-end encrypted family locator for iOS—built to replace bloated, subscription-walled trackers like Life360.
 
+> **Status:** **v0.1 MVP scaffold** — `waymarkd` passes CI (`go vet`, `-race` tests, Docker build) and `WaymarkApp` compiles cleanly on Linux with `xtool`. Next up: real-device testing, offline queue, history trail UI, and visual polish for v1.0.
+
 ## Principles
 
 - **KISS by design**: A clean native Apple MapKit view of your family, battery % / charging badges, and Safe Zones. No subscriptions, no paywalls, no ads, no bloat.
@@ -25,7 +27,7 @@ waymark/
     ├── Packages/
     │   ├── SelfspaceCrypto/  # Reusable E2EE, Ed25519 auth & Recovery Key package
     │   └── WaymarkCore/      # Domain models, encrypted codecs, API client & QR URIs
-    └── WaymarkApp/           # Native SwiftUI + MapKit iOS app (XcodeGen manifest)
+    └── WaymarkApp/           # Native SwiftUI + MapKit iOS app (xtool + XcodeGen)
 ```
 
 ## Quick Start (Self-Hosted Server on Proxmox)
@@ -55,16 +57,27 @@ Waymark is **server-agnostic HTTPS** and hardened for public exposure (Ed25519 s
 
 ### Option A: Local Linux → iPhone via `xtool` (Recommended for Development)
 
-Build, sign (even with a free Apple ID), and deploy directly to a USB-connected iPhone from Linux using [`xtool`](https://github.com/xtool-org/xtool):
+Build, sign (even with a free Apple ID), and deploy directly to a USB-connected iPhone from Linux using [`xtool`](https://github.com/xtool-org/xtool) (no macOS required):
 
-```bash
-# One-time setup (Apple ID auth + iOS Darwin SDK)
-xtool setup
-
-# Build and run directly on your connected iPhone
-cd ios/WaymarkApp
-xtool dev
-```
+1. **Install prerequisites** (Arch / CachyOS example):
+   ```bash
+   sudo pacman -S usbmuxd libimobiledevice
+   sudo systemctl enable --now usbmuxd
+   yay -S swift-bin
+   ```
+   Download the `xtool` AppImage from the latest GitHub release and place it on your `PATH` (e.g. `~/.local/bin/xtool`).
+2. **Download `Xcode.xip`** from https://developer.apple.com/download/all/?q=Xcode (requires free Apple ID browser login) and run one-time setup:
+   ```bash
+   xtool setup
+   ```
+3. **Enable Developer Mode** on your iPhone (`Settings → Privacy & Security → Developer Mode`), verify USB detection, and build/run Waymark:
+   ```bash
+   xtool devices
+   cd ios/WaymarkApp
+   xtool dev build   # compile only
+   xtool dev run     # sign, install & launch on iPhone
+   ```
+   *(On first launch, trust your Apple ID in `Settings → General → VPN & Device Management`.)*
 
 ### Option B: GitHub Actions macOS `.ipa` Build (Manual / Final Builds)
 
