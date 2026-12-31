@@ -27,9 +27,10 @@ CTID="${WAYMARK_CTID:-$(pvesh get /cluster/nextid)}"
 echo "==> Updating Proxmox CT template index..."
 pveam update >/dev/null
 
-TEMPLATE="$(pveam available --section system | awk '/debian-13-standard/ {print $2}' | sort -V | tail -n1)"
+HOST_ARCH="$(dpkg --print-architecture)"
+TEMPLATE="$(pveam available --section system | awk -v arch="_${HOST_ARCH}." '$2 ~ /^debian-13-standard/ && index($2, arch) {print $2}' | sort -V | tail -n1)"
 if [[ -z "$TEMPLATE" ]]; then
-  echo "Error: could not locate a debian-13-standard CT template." >&2
+  echo "Error: could not locate a debian-13-standard (${HOST_ARCH}) CT template." >&2
   exit 1
 fi
 
