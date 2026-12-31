@@ -36,7 +36,7 @@ waymark/
 
 ### Option A: One-Command Proxmox VE Host Script (Easiest — Helper-Script Style)
 
-Paste one command into your **Proxmox VE host shell** (`create-lxc.sh` automatically downloads the official Debian 12 CT template, creates a lean unprivileged LXC, installs `waymarkd`, and prints both the LXC's local IP and your one-time Setup URI):
+Paste one command into your **Proxmox VE host shell** (`create-lxc.sh` automatically downloads the official Debian 13 CT template, creates a lean unprivileged LXC, installs `waymarkd`, and prints both the LXC's local IP and your one-time Setup URI):
 
 ```bash
 WAYMARK_PUBLIC_URL="https://waymark.example.com" \
@@ -44,10 +44,10 @@ bash -c "$(curl -fsSL https://raw.githubusercontent.com/YINGTONG321/waymark/main
 ```
 
 - **Optional overrides:** `WAYMARK_STORAGE` (default `local-lvm`), `WAYMARK_TEMPLATE_STORAGE` (default `local`), `WAYMARK_BRIDGE` (default `vmbr0`), `WAYMARK_CTID` (auto-picks next free ID), `WAYMARK_TRUST_PROXY` (default `true`).
-- **What it creates:** Unprivileged Debian 12 LXC (1 vCPU, 512 MB RAM for build / <25 MB runtime, 4 GB disk, start-on-boot enabled) with `waymarkd.service` and SQLite stored at `/var/lib/waymark/waymark.db`.
+- **What it creates:** Unprivileged Debian 13 LXC (1 vCPU, 512 MB RAM for build / <25 MB runtime, 4 GB disk, start-on-boot enabled) with `waymarkd.service` and SQLite stored at `/var/lib/waymark/waymark.db`.
 - **Updating & Backups:** Re-run `/opt/waymark/deploy/proxmox/install-lxc.sh` inside the LXC to update. Standard Proxmox LXC snapshots / Proxmox Backup Server back up `/var/lib/waymark/waymark.db` automatically (zero plaintext location data).
 
-*(Prefer to create the LXC manually first? Run [deploy/proxmox/install-lxc.sh](deploy/proxmox/install-lxc.sh) inside any Debian 12 / Ubuntu 24.04 LXC, then view the Setup URI with `journalctl -u waymarkd -n 30 --no-pager`.)*
+*(Prefer to create the LXC manually first? Run [deploy/proxmox/install-lxc.sh](deploy/proxmox/install-lxc.sh) inside any Debian 13 / Ubuntu 24.04 LXC, then view the Setup URI with `journalctl -u waymarkd -n 30 --no-pager`.)*
 
 ### Option B: Docker Compose (Proxmox VM or LXC with Nesting)
 
