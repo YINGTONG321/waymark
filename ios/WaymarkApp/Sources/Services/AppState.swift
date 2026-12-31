@@ -67,6 +67,7 @@ final class AppState: ObservableObject {
         guard isConfigured else { return }
         switch phase {
         case .active:
+            locationEngine.publishStatusRefresh(force: true)
             Task { await syncFamilyState() }
             startForegroundSSE()
         case .background, .inactive:

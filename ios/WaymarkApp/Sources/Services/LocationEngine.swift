@@ -25,6 +25,7 @@ final class LocationEngine: NSObject, ObservableObject {
     private var monitoredZones: [MonitoredSafeZone] = []
     private var isDriving = false
     private var lastUploadedAt: Date = .distantPast
+    private var batteryObserver: NSObjectProtocol?
 
     override init() {
         super.init()
@@ -36,6 +37,22 @@ final class LocationEngine: NSObject, ObservableObject {
         manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
         manager.distanceFilter = 250
         authorizationStatus = manager.authorizationStatus
+
+        batteryObserver = NotificationCenter.default.addObserver(
+            forName: UIDevice.batteryStateDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.publishStatusRefresh(force: true)
+            }
+        }
+    }
+
+    deinit {
+        if let batteryObserver {
+            NotificationCenter.default.removeObserver(batteryObserver)
+        }
     }
 
     func requestPermissions() {
@@ -77,6 +94,44 @@ final class LocationEngine: NSObject, ObservableObject {
             lastCoordinate = coord
         }
         manager.requestLocation()
+    }
+
+    /// Publishes fresh battery % and charging state without waking GPS when inside a Safe Zone.
+    func publishStatusRefresh(force: Bool = false) {
+        if let zone = activeSafeZone {
+            let payload = makePayload(
+                lat: zone.lat,
+                lon: zone.lon,
+                acc: zone.radius,
+                spd: 0,
+                crs: -1,
+                mode: .paused,
+                safeZone: SafeZoneSnapshot(name: zone.name, radius: zone.radius)
+            )
+            emit(payload, force: force)
+            return
+        }
+
+        if let coord = lastCoordinate ?? manager.location?.coordinate {
+            if let zone = SafeZoneRules.containingZone(lat: coord.latitude, lon: coord.longitude, in: monitoredZones) {
+                enterSafeZone(zone)
+                return
+            }
+            let payload = makePayload(
+                lat: coord.latitude,
+                lon: coord.longitude,
+                acc: manager.location?.horizontalAccuracy ?? 100,
+                spd: max(0, manager.location?.speed ?? 0),
+                crs: manager.location?.course ?? -1,
+                mode: currentMode,
+                safeZone: nil
+            )
+            emit(payload, force: force)
+        }
+
+        if authorizationStatus == .authorizedAlways || authorizationStatus == .authorizedWhenInUse {
+            manager.requestLocation()
+        }
     }
 
     private func configureGeofences(_ zones: [MonitoredSafeZone]) async {
