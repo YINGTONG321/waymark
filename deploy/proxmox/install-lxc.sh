@@ -4,6 +4,7 @@
 set -euo pipefail
 
 REPO_URL="${WAYMARK_REPO_URL:-https://github.com/YINGTONG321/waymark.git}"
+BRANCH="${WAYMARK_BRANCH:-main}"
 PUBLIC_URL="${WAYMARK_PUBLIC_URL:-https://waymark.example.com}"
 TRUST_PROXY="${WAYMARK_TRUST_PROXY:-true}"
 INSTALL_DIR="/opt/waymark"
@@ -26,9 +27,10 @@ chown waymark:waymark "$DATA_DIR"
 chmod 700 "$DATA_DIR"
 
 if [[ -d "$INSTALL_DIR/.git" ]]; then
-  git -C "$INSTALL_DIR" pull --ff-only
+  git -C "$INSTALL_DIR" fetch --depth=1 origin "$BRANCH"
+  git -C "$INSTALL_DIR" checkout -B "$BRANCH" "origin/$BRANCH"
 else
-  git clone --depth=1 "$REPO_URL" "$INSTALL_DIR"
+  git clone --depth=1 --branch "$BRANCH" "$REPO_URL" "$INSTALL_DIR"
 fi
 
 cd "$INSTALL_DIR/server"

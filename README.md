@@ -34,34 +34,20 @@ waymark/
 
 `waymarkd` is a single static Go binary backed by embedded SQLite (WAL mode). It requires no external Postgres or Redis containers and uses **<25 MB RAM** at runtime.
 
-### Option A: Native Proxmox LXC (Recommended — Lightest)
+### Option A: One-Command Proxmox VE Host Script (Easiest — Helper-Script Style)
 
-1. **Create an unprivileged LXC in Proxmox:**
-   - **Template:** Debian 12 (Bookworm) or Ubuntu 24.04
-   - **Resources:** 1 vCPU, **512 MB RAM** *(needed briefly while Go compiles; runtime is <25 MB)*, 4 GB disk
-   - **Network:** DHCP or static IP on your homelab VLAN/bridge
+Paste one command into your **Proxmox VE host shell** (`create-lxc.sh` automatically downloads the official Debian 12 CT template, creates a lean unprivileged LXC, installs `waymarkd`, and prints both the LXC's local IP and your one-time Setup URI):
 
-2. **Run the installer inside the LXC console** (replace `WAYMARK_PUBLIC_URL` with the HTTPS URL your family's iPhones will connect to):
-   ```bash
-   apt-get update && apt-get install -y curl
-   WAYMARK_PUBLIC_URL="https://waymark.example.com" \
-   WAYMARK_TRUST_PROXY="true" \
-   bash -c "$(curl -fsSL https://raw.githubusercontent.com/YINGTONG321/waymark/main/deploy/proxmox/install-lxc.sh)"
-   ```
-   *(If deploying before `main` has the initial PR merged, clone the repo and run `deploy/proxmox/install-lxc.sh` locally.)*
+```bash
+WAYMARK_PUBLIC_URL="https://waymark.example.com" \
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/YINGTONG321/waymark/main/deploy/proxmox/create-lxc.sh)"
+```
 
-   The script builds `/usr/local/bin/waymarkd`, creates a dedicated `waymark` system user, stores the SQLite database at `/var/lib/waymark/waymark.db`, and starts a hardened `systemd` unit (`waymarkd.service`) listening on port `8080`.
+- **Optional overrides:** `WAYMARK_STORAGE` (default `local-lvm`), `WAYMARK_TEMPLATE_STORAGE` (default `local`), `WAYMARK_BRIDGE` (default `vmbr0`), `WAYMARK_CTID` (auto-picks next free ID), `WAYMARK_TRUST_PROXY` (default `true`).
+- **What it creates:** Unprivileged Debian 12 LXC (1 vCPU, 512 MB RAM for build / <25 MB runtime, 4 GB disk, start-on-boot enabled) with `waymarkd.service` and SQLite stored at `/var/lib/waymark/waymark.db`.
+- **Updating & Backups:** Re-run `/opt/waymark/deploy/proxmox/install-lxc.sh` inside the LXC to update. Standard Proxmox LXC snapshots / Proxmox Backup Server back up `/var/lib/waymark/waymark.db` automatically (zero plaintext location data).
 
-3. **Retrieve your one-time Setup URI / Token:**
-   ```bash
-   systemctl status waymarkd
-   journalctl -u waymarkd -n 30 --no-pager
-   ```
-   Look for the `WAYMARK FIRST-TIME SETUP` banner containing `waymark://bootstrap?url=...&token=...`.
-
-4. **Updating & Backups:**
-   - **Update:** Re-run `/opt/waymark/deploy/proxmox/install-lxc.sh` with the same environment variables (pulls latest code, rebuilds, and restarts).
-   - **Backups:** Standard Proxmox LXC snapshots / Proxmox Backup Server cover `/var/lib/waymark/waymark.db` automatically. Because all stored payloads are end-to-end encrypted, backups contain zero plaintext location data.
+*(Prefer to create the LXC manually first? Run [deploy/proxmox/install-lxc.sh](deploy/proxmox/install-lxc.sh) inside any Debian 12 / Ubuntu 24.04 LXC, then view the Setup URI with `journalctl -u waymarkd -n 30 --no-pager`.)*
 
 ### Option B: Docker Compose (Proxmox VM or LXC with Nesting)
 
