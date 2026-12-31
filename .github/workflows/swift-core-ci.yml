@@ -1,0 +1,26 @@
+name: Swift Core CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ios/Packages/**"
+      - ".github/workflows/swift-core-ci.yml"
+  pull_request:
+    paths:
+      - "ios/Packages/**"
+  workflow_dispatch:
+
+jobs:
+  swift-tests:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test SelfspaceCrypto
+        working-directory: ios/Packages/SelfspaceCrypto
+        run: swift test
+
+      - name: Test WaymarkCore
+        working-directory: ios/Packages/WaymarkCore
+        run: swift test
