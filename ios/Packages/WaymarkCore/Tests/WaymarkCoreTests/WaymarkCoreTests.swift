@@ -51,7 +51,7 @@ final class WaymarkCoreTests: XCTestCase {
     func testSafeZoneContainmentAndCaps() {
         let home = DecryptedSharedPlace(
             id: "home",
-            payload: SharedPlacePayload(name: "Home", lat: 51.5000, lon: -0.1000, radius: 100), // clamped to 150m
+            payload: SharedPlacePayload(name: "Home", lat: 51.5000, lon: -0.1000, radius: 20), // clamped to minimumRadiusMeters (50m)
             updatedAt: Date()
         )
         let work = PersonalSafeZone(name: "Work", lat: 51.5200, lon: -0.1200, radius: 200)

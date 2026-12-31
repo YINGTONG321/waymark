@@ -87,9 +87,10 @@ private struct AddSafeZoneSheet: View {
 
     @State private var name = ""
     @State private var isShared = false
-    @State private var radius: Double = 200
+    @State private var radius: Double = 150
     @State private var selectedCoordinate = CLLocationCoordinate2D(latitude: 51.5074, longitude: -0.1278)
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
+    @State private var waitingForCurrentLocation = false
 
     var body: some View {
         NavigationStack {
@@ -105,8 +106,26 @@ private struct AddSafeZoneSheet: View {
                         Slider(
                             value: $radius,
                             in: SafeZoneRules.minimumRadiusMeters...1000,
-                            step: 25
+                            step: 10
                         )
+                        Text("Smaller zones (50–100 m) use finer matching; 150 m+ saves the most battery.")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                    }
+                    Button {
+                        waitingForCurrentLocation = true
+                        appState.locationEngine.requestCurrentCoordinate()
+                        if let coord = appState.locationEngine.lastCoordinate {
+                            center(on: coord)
+                        }
+                    } label: {
+                        HStack {
+                            Label("Use Current Location as Center", systemImage: "location.fill")
+                            if waitingForCurrentLocation {
+                                Spacer()
+                                ProgressView()
+                            }
+                        }
                     }
                 }
 
@@ -126,6 +145,17 @@ private struct AddSafeZoneSheet: View {
                             }
                         }
                     }
+                }
+            }
+            .onAppear {
+                if let coord = appState.locationEngine.lastCoordinate {
+                    center(on: coord)
+                }
+            }
+            .onChange(of: appState.locationEngine.lastCoordinate?.latitude) { _, _ in
+                if waitingForCurrentLocation, let coord = appState.locationEngine.lastCoordinate {
+                    center(on: coord)
+                    waitingForCurrentLocation = false
                 }
             }
             .navigationTitle("New Safe Zone")
@@ -160,6 +190,17 @@ private struct AddSafeZoneSheet: View {
                     .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
             }
+        }
+    }
+
+    private func center(on coord: CLLocationCoordinate2D) {
+        selectedCoordinate = coord
+        let spanDelta = max(0.004, (radius * 4.5) / 111_000.0)
+        withAnimation(.easeInOut) {
+            camera = .region(MKCoordinateRegion(
+                center: coord,
+                span: MKCoordinateSpan(latitudeDelta: spanDelta, longitudeDelta: spanDelta)
+            ))
         }
     }
 }

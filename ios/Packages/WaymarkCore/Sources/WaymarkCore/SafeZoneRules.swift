@@ -5,7 +5,7 @@ public enum SafeZoneRules {
     public static let maxSharedPlaces = 10
     public static let maxPersonalZones = 10
     public static let maxTotalGeofences = 20
-    public static let minimumRadiusMeters: Double = 150.0
+    public static let minimumRadiusMeters: Double = 50.0
     public static let maximumRadiusMeters: Double = 2000.0
 
     public static func combinedZones(

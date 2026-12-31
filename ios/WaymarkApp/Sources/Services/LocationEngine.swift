@@ -13,6 +13,7 @@ final class LocationEngine: NSObject, ObservableObject {
     @Published private(set) var currentMode: TrackingMode = .passive
     @Published private(set) var activeSafeZone: MonitoredSafeZone?
     @Published private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
+    @Published private(set) var lastCoordinate: CLLocationCoordinate2D?
 
     var onLocationReady: ((LocationPayload) -> Void)?
 
@@ -70,6 +71,13 @@ final class LocationEngine: NSObject, ObservableObject {
         manager.requestLocation()
     }
 
+    func requestCurrentCoordinate() {
+        if let coord = manager.location?.coordinate {
+            lastCoordinate = coord
+        }
+        manager.requestLocation()
+    }
+
     private func configureGeofences(_ zones: [MonitoredSafeZone]) async {
         // Skip initializing CLMonitor until there is at least one Safe Zone to monitor (or an existing one to clear).
         if zones.isEmpty && monitor == nil {
@@ -108,7 +116,7 @@ final class LocationEngine: NSObject, ObservableObject {
             do {
                 for try await event in await mon.events {
                     guard let self else { return }
-                    await self.handleGeofenceEvent(event)
+                    self.handleGeofenceEvent(event)
                 }
             } catch {
                 // CLMonitor stream terminated
@@ -241,6 +249,7 @@ extension LocationEngine: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let loc = locations.last else { return }
         Task { @MainActor in
+            self.lastCoordinate = loc.coordinate
             // Double-check containment against Safe Zones in case geofence callback was delayed.
             if let zone = SafeZoneRules.containingZone(
                 lat: loc.coordinate.latitude,
