@@ -6,6 +6,8 @@ struct FamilyMapView: View {
     @EnvironmentObject private var appState: AppState
 
     @State private var cameraPosition: MapCameraPosition = .automatic
+    @State private var lastFocusedCoordinate: CLLocationCoordinate2D?
+    @State private var cameraTransitionTask: Task<Void, Never>?
     @State private var showSafeZones = false
     @State private var showFamilySheet = false
 
@@ -98,12 +100,44 @@ struct FamilyMapView: View {
 
     private func focus(on member: DecryptedMember) {
         guard let loc = member.location else { return }
-        withAnimation(.easeInOut) {
-            cameraPosition = .region(MKCoordinateRegion(
-                center: CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon),
-                span: MKCoordinateSpan(latitudeDelta: 0.015, longitudeDelta: 0.015)
-            ))
+        let target = CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
+        let targetCamera = MapCamera(centerCoordinate: target, distance: 1200)
+
+        cameraTransitionTask?.cancel()
+
+        // When switching between distant zoomed-in members, arc smoothly out over the midpoint first.
+        if let prev = lastFocusedCoordinate {
+            let meters = SafeZoneRules.distanceMeters(
+                lat1: prev.latitude, lon1: prev.longitude,
+                lat2: target.latitude, lon2: target.longitude
+            )
+            if meters > 1200 {
+                let midpoint = CLLocationCoordinate2D(
+                    latitude: (prev.latitude + target.latitude) / 2,
+                    longitude: (prev.longitude + target.longitude) / 2
+                )
+                let arcDistance = min(max(meters * 2.4, 3500), 80_000)
+                let arcCamera = MapCamera(centerCoordinate: midpoint, distance: arcDistance)
+
+                cameraTransitionTask = Task { @MainActor in
+                    withAnimation(.easeInOut(duration: 0.42)) {
+                        cameraPosition = .camera(arcCamera)
+                    }
+                    try? await Task.sleep(for: .milliseconds(360))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.easeInOut(duration: 0.58)) {
+                        cameraPosition = .camera(targetCamera)
+                    }
+                }
+                lastFocusedCoordinate = target
+                return
+            }
         }
+
+        withAnimation(.easeInOut(duration: 0.55)) {
+            cameraPosition = .camera(targetCamera)
+        }
+        lastFocusedCoordinate = target
     }
 }
 
@@ -179,13 +213,28 @@ private struct MemberChipView: View {
     }
 
     private var statusLine: String {
+        let base: String
         if let zone = member.location?.safeZone {
-            return "At \(zone.name)"
+            base = "At \(zone.name)"
+        } else if member.location?.mode == .driving {
+            base = "Driving"
+        } else if member.location != nil {
+            base = "Active"
+        } else {
+            return "Waiting for location"
         }
-        if member.location != nil {
-            return "Active"
-        }
-        return "Waiting for location"
+        guard let updated = member.locationUpdatedAt else { return base }
+        return "\(base) · \(Self.relativeAge(since: updated))"
+    }
+
+    private static func relativeAge(since date: Date) -> String {
+        let sec = max(0, Int(Date().timeIntervalSince(date)))
+        if sec < 60 { return "now" }
+        let min = sec / 60
+        if min < 60 { return "\(min)m ago" }
+        let hr = min / 60
+        if hr < 24 { return "\(hr)h ago" }
+        return "\(hr / 24)d ago"
     }
 }
 

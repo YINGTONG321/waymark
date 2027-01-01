@@ -169,6 +169,20 @@ final class LocationEngine: NSObject, ObservableObject {
                 radius: max(SafeZoneRules.minimumRadiusMeters, zone.radius)
             )
             await mon.add(condition, identifier: zone.id)
+
+            // Reconcile immediately: CLMonitor won't emit a new event if already inside the zone.
+            if let record = await mon.record(for: zone.id), record.lastEvent.state == .satisfied {
+                if activeSafeZone?.id != zone.id {
+                    enterSafeZone(zone)
+                }
+            }
+        }
+
+        // Also reconcile against the latest cached coordinate in case CLMonitor hasn't evaluated yet.
+        if activeSafeZone == nil, let coord = lastCoordinate ?? manager.location?.coordinate {
+            if let zone = SafeZoneRules.containingZone(lat: coord.latitude, lon: coord.longitude, in: zones) {
+                enterSafeZone(zone)
+            }
         }
     }
 

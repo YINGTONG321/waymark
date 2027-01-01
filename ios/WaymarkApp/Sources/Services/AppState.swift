@@ -1,6 +1,7 @@
 import Foundation
 import SelfspaceCrypto
 import SwiftUI
+import UIKit
 import WaymarkCore
 
 @MainActor
@@ -27,6 +28,7 @@ final class AppState: ObservableObject {
 
     init() {
         personalZones = keychain.loadPersonalZones()
+        sharedPlaces = keychain.loadCachedSharedPlaces()
         locationEngine.onLocationReady = { [weak self] payload in
             Task { @MainActor in
                 await self?.uploadLocation(payload)
@@ -253,6 +255,7 @@ final class AppState: ObservableObject {
                 }
             }
             self.sharedPlaces = decodedPlaces
+            keychain.saveCachedSharedPlaces(decodedPlaces)
             locationEngine.updateSafeZones(allMonitoredZones)
         } catch WaymarkAPIError.unauthorized {
             errorMessage = "This device was removed from the family or revoked."
@@ -281,6 +284,22 @@ final class AppState: ObservableObject {
 
     func uploadLocation(_ payload: LocationPayload) async {
         guard let api, let identity, let fk = familyKey, let stored = session else { return }
+
+        // Ask iOS for a short background execution window so geofence/visit uploads don't get suspended mid-flight.
+        var bgTaskID: UIBackgroundTaskIdentifier = .invalid
+        bgTaskID = UIApplication.shared.beginBackgroundTask(withName: "WaymarkUploadLocation") {
+            if bgTaskID != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTaskID)
+                bgTaskID = .invalid
+            }
+        }
+        defer {
+            if bgTaskID != .invalid {
+                UIApplication.shared.endBackgroundTask(bgTaskID)
+                bgTaskID = .invalid
+            }
+        }
+
         do {
             let blob = try PayloadCodec.encrypt(
                 payload,

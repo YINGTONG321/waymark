@@ -20,6 +20,7 @@ final class KeychainStore {
     private let service = "org.selfspace.waymark.keystore"
     private let sessionAccount = "session-v1"
     private let personalZonesKey = "waymark.personalSafeZones.v1"
+    private let cachedSharedPlacesKey = "waymark.cachedSharedPlaces.v1"
 
     func loadSession() -> StoredSession? {
         let query: [String: Any] = [
@@ -75,4 +76,29 @@ final class KeychainStore {
             UserDefaults.standard.set(data, forKey: personalZonesKey)
         }
     }
+
+    func loadCachedSharedPlaces() -> [DecryptedSharedPlace] {
+        guard let data = UserDefaults.standard.data(forKey: cachedSharedPlacesKey),
+              let places = try? JSONDecoder().decode([CachedSharedPlace].self, from: data) else {
+            return []
+        }
+        return places.map {
+            DecryptedSharedPlace(id: $0.id, payload: $0.payload, updatedAt: Date(timeIntervalSince1970: $0.updatedAt))
+        }
+    }
+
+    func saveCachedSharedPlaces(_ places: [DecryptedSharedPlace]) {
+        let cached = places.map {
+            CachedSharedPlace(id: $0.id, payload: $0.payload, updatedAt: $0.updatedAt.timeIntervalSince1970)
+        }
+        if let data = try? JSONEncoder().encode(cached) {
+            UserDefaults.standard.set(data, forKey: cachedSharedPlacesKey)
+        }
+    }
+}
+
+private struct CachedSharedPlace: Codable {
+    let id: String
+    let payload: SharedPlacePayload
+    let updatedAt: TimeInterval
 }
