@@ -8,6 +8,8 @@ options:
 packages:
   SelfspaceCrypto:
     path: ../Packages/SelfspaceCrypto
+  SelfspaceUI:
+    path: ../Packages/SelfspaceUI
   WaymarkCore:
     path: ../Packages/WaymarkCore
 
@@ -41,4 +43,5 @@ targets:
         CODE_SIGNING_REQUIRED: "NO"
     dependencies:
       - package: SelfspaceCrypto
+      - package: SelfspaceUI
       - package: WaymarkCore

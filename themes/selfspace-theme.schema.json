@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/YINGTONG321/waymark/themes/selfspace-theme.schema.json",
+  "title": "Selfspace UI Theme",
+  "description": "Declarative 60-30-10 visual theme configuration for Waymark and the Selfspace iOS app suite.",
+  "type": "object",
+  "required": ["schemaVersion", "id", "name", "light", "dark"],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "Theme schema version."
+    },
+    "id": {
+      "type": "string",
+      "description": "Unique theme identifier (e.g. 'selfspace.default')."
+    },
+    "name": {
+      "type": "string",
+      "description": "Display name shown inside the app."
+    },
+    "appearance": {
+      "type": "string",
+      "enum": ["system", "light", "dark"],
+      "default": "system",
+      "description": "Force light/dark mode or follow iOS system setting."
+    },
+    "light": {
+      "$ref": "#/$defs/palette"
+    },
+    "dark": {
+      "$ref": "#/$defs/palette"
+    },
+    "surfaceStyle": {
+      "type": "string",
+      "enum": ["glass", "solid", "bordered"],
+      "default": "glass",
+      "description": "Material treatment for floating pills and the bottom sheet."
+    },
+    "borderWidth": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 3,
+      "default": 0.5,
+      "description": "Outline stroke width in points (used on 'bordered' or subtle hairline dividers)."
+    },
+    "cornerRadius": {
+      "type": "object",
+      "properties": {
+        "card": { "type": "number", "minimum": 0, "maximum": 32, "default": 16 },
+        "sheet": { "type": "number", "minimum": 0, "maximum": 40, "default": 28 },
+        "pill": { "type": "number", "minimum": 0, "maximum": 999, "default": 999 }
+      }
+    },
+    "fontDesign": {
+      "type": "string",
+      "enum": ["system", "rounded", "mono", "serif"],
+      "default": "system",
+      "description": "Global font design across headings and labels."
+    },
+    "density": {
+      "type": "string",
+      "enum": ["compact", "comfortable", "spacious"],
+      "default": "comfortable",
+      "description": "Controls row padding and breathing room."
+    }
+  },
+  "$defs": {
+    "hexColor": {
+      "type": "string",
+      "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+    },
+    "palette": {
+      "type": "object",
+      "required": [
+        "background",
+        "surface",
+        "surfaceSecondary",
+        "textPrimary",
+        "textSecondary",
+        "accent",
+        "accentSecondary",
+        "onAccent",
+        "divider",
+        "danger",
+        "success",
+        "warning"
+      ],
+      "properties": {
+        "background": { "$ref": "#/$defs/hexColor", "description": "60% dominant canvas background." },
+        "surface": { "$ref": "#/$defs/hexColor", "description": "30% primary card / sheet surface." },
+        "surfaceSecondary": { "$ref": "#/$defs/hexColor", "description": "Elevated list row / floating pill surface." },
+        "textPrimary": { "$ref": "#/$defs/hexColor" },
+        "textSecondary": { "$ref": "#/$defs/hexColor" },
+        "accent": { "$ref": "#/$defs/hexColor", "description": "10% signature accent color." },
+        "accentSecondary": { "$ref": "#/$defs/hexColor", "description": "Secondary structural accent (also used for harmonized member pins)." },
+        "onAccent": { "$ref": "#/$defs/hexColor", "description": "Text/icon color rendered on top of accent fills." },
+        "divider": { "$ref": "#/$defs/hexColor" },
+        "danger": { "$ref": "#/$defs/hexColor" },
+        "success": { "$ref": "#/$defs/hexColor" },
+        "warning": { "$ref": "#/$defs/hexColor" },
+        "memberPins": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/hexColor" },
+          "description": "Optional harmonized palette colors cycled for family member pins."
+        }
+      }
+    }
+  }
+}

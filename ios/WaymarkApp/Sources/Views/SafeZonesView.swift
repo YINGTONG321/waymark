@@ -1,34 +1,37 @@
 import MapKit
+import SelfspaceUI
 import SwiftUI
 import WaymarkCore
 
 struct SafeZonesView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.selfspaceTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
 
     @State private var showAddZone = false
 
     var body: some View {
+        let palette = theme.palette(for: colorScheme)
+
         NavigationStack {
             List {
-                Section {
-                    Text("Inside a Safe Zone, tracking pauses completely using Apple's hardware geofencing to minimize battery usage.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Section("Shared Family Places (\(appState.sharedPlaces.count)/\(SafeZoneRules.maxSharedPlaces))") {
+                Section("Shared") {
                     if appState.sharedPlaces.isEmpty {
-                        Text("No shared places yet (e.g., Home).")
-                            .foregroundStyle(.secondary)
+                        Text("None")
+                            .foregroundStyle(Color(hex: palette.textSecondary))
                     } else {
                         ForEach(appState.sharedPlaces) { place in
-                            VStack(alignment: .leading) {
-                                Text(place.payload.name).font(.headline)
-                                Text("Radius: \(Int(place.payload.radius)) m")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                            HStack {
+                                Text(place.payload.name)
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(Color(hex: palette.textPrimary))
+                                Spacer()
+                                Text("\(Int(place.payload.radius)) m")
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(Color(hex: palette.textSecondary))
                             }
+                            .padding(.vertical, 2)
                         }
                         .onDelete { offsets in
                             guard appState.myRole.isAdmin else { return }
@@ -40,18 +43,22 @@ struct SafeZonesView: View {
                     }
                 }
 
-                Section("Personal Safe Zones (\(appState.personalZones.count)/\(SafeZoneRules.maxPersonalZones))") {
+                Section("Personal") {
                     if appState.personalZones.isEmpty {
-                        Text("No personal zones yet (e.g., Work).")
-                            .foregroundStyle(.secondary)
+                        Text("None")
+                            .foregroundStyle(Color(hex: palette.textSecondary))
                     } else {
                         ForEach(appState.personalZones) { zone in
-                            VStack(alignment: .leading) {
-                                Text(zone.name).font(.headline)
-                                Text("Radius: \(Int(zone.radius)) m · Stored only on this iPhone")
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
+                            HStack {
+                                Text(zone.name)
+                                    .font(.body.weight(.medium))
+                                    .foregroundStyle(Color(hex: palette.textPrimary))
+                                Spacer()
+                                Text("\(Int(zone.radius)) m")
+                                    .font(.subheadline.monospacedDigit())
+                                    .foregroundStyle(Color(hex: palette.textSecondary))
                             }
+                            .padding(.vertical, 2)
                         }
                         .onDelete { offsets in
                             for index in offsets {
@@ -61,6 +68,8 @@ struct SafeZonesView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color(hex: palette.background))
             .navigationTitle("Safe Zones")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -83,6 +92,8 @@ struct SafeZonesView: View {
 
 private struct AddSafeZoneSheet: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.selfspaceTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
 
     @State private var name = ""
@@ -93,24 +104,28 @@ private struct AddSafeZoneSheet: View {
     @State private var waitingForCurrentLocation = false
 
     var body: some View {
+        let palette = theme.palette(for: colorScheme)
+
         NavigationStack {
             Form {
-                Section("Zone Details") {
-                    TextField("Name (e.g., Home or Work)", text: $name)
+                Section {
+                    TextField("Name", text: $name)
                     if appState.myRole.isAdmin {
-                        Toggle("Shared Family Place", isOn: $isShared)
+                        Toggle("Shared with Family", isOn: $isShared)
                     }
-                    VStack(alignment: .leading) {
-                        Text("Radius: \(Int(radius)) meters")
-                            .font(.subheadline)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("Radius")
+                            Spacer()
+                            Text("\(Int(radius)) m")
+                                .monospacedDigit()
+                                .foregroundStyle(Color(hex: palette.textSecondary))
+                        }
                         Slider(
                             value: $radius,
                             in: SafeZoneRules.minimumRadiusMeters...1000,
                             step: 10
                         )
-                        Text("Smaller zones (50–100 m) use finer matching; 150 m+ saves the most battery.")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
                     }
                     Button {
                         waitingForCurrentLocation = true
@@ -120,7 +135,7 @@ private struct AddSafeZoneSheet: View {
                         }
                     } label: {
                         HStack {
-                            Label("Use Current Location as Center", systemImage: "location.fill")
+                            Label("Use Current Location", systemImage: "location.fill")
                             if waitingForCurrentLocation {
                                 Spacer()
                                 ProgressView()
@@ -129,16 +144,18 @@ private struct AddSafeZoneSheet: View {
                     }
                 }
 
-                Section("Tap Map to Place Center") {
+                Section {
                     MapReader { proxy in
                         Map(position: $camera) {
                             MapCircle(center: selectedCoordinate, radius: radius)
-                                .foregroundStyle(.blue.opacity(0.18))
-                                .stroke(.blue, lineWidth: 2)
+                                .foregroundStyle(Color(hex: palette.accent).opacity(0.18))
+                                .stroke(Color(hex: palette.accent), lineWidth: 2)
                             Marker(name.isEmpty ? "Zone" : name, coordinate: selectedCoordinate)
+                                .tint(Color(hex: palette.accentSecondary))
                         }
-                        .frame(height: 260)
-                        .clipShape(RoundedRectangle(cornerRadius: 12))
+                        .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+                        .frame(height: 280)
+                        .clipShape(RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous))
                         .onTapGesture { point in
                             if let coord = proxy.convert(point, from: .local) {
                                 selectedCoordinate = coord
@@ -146,7 +163,11 @@ private struct AddSafeZoneSheet: View {
                         }
                     }
                 }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
             }
+            .scrollContentBackground(.hidden)
+            .background(Color(hex: palette.background))
             .onAppear {
                 if let coord = appState.locationEngine.lastCoordinate {
                     center(on: coord)

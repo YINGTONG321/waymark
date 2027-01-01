@@ -12,6 +12,7 @@ let package = Package(
     ],
     dependencies: [
         .package(path: "../Packages/SelfspaceCrypto"),
+        .package(path: "../Packages/SelfspaceUI"),
         .package(path: "../Packages/WaymarkCore")
     ],
     targets: [
@@ -19,6 +20,7 @@ let package = Package(
             name: "Waymark",
             dependencies: [
                 "SelfspaceCrypto",
+                "SelfspaceUI",
                 "WaymarkCore"
             ],
             path: "Sources"

@@ -1,0 +1,46 @@
+{
+  "$schema": "./selfspace-theme.schema.json",
+  "schemaVersion": 1,
+  "id": "selfspace.default.prussian",
+  "name": "Prussian Blue",
+  "appearance": "system",
+  "surfaceStyle": "glass",
+  "borderWidth": 0.5,
+  "cornerRadius": {
+    "card": 16,
+    "sheet": 28,
+    "pill": 999
+  },
+  "fontDesign": "system",
+  "density": "comfortable",
+  "light": {
+    "background": "#FEFCFB",
+    "surface": "#EFF3F7",
+    "surfaceSecondary": "#FEFCFB",
+    "textPrimary": "#0A1128",
+    "textSecondary": "#3B4D6B",
+    "accent": "#1282A2",
+    "accentSecondary": "#034078",
+    "onAccent": "#FEFCFB",
+    "divider": "#C7D3E0",
+    "danger": "#B5281F",
+    "success": "#0F708C",
+    "warning": "#8E4E00",
+    "memberPins": ["#034078", "#1282A2", "#001F54", "#0A1128"]
+  },
+  "dark": {
+    "background": "#0A1128",
+    "surface": "#001F54",
+    "surfaceSecondary": "#034078",
+    "textPrimary": "#FEFCFB",
+    "textSecondary": "#A3B4CC",
+    "accent": "#1282A2",
+    "accentSecondary": "#034078",
+    "onAccent": "#FEFCFB",
+    "divider": "#1D3B70",
+    "danger": "#FF7162",
+    "success": "#4DB6D6",
+    "warning": "#FFB778",
+    "memberPins": ["#1282A2", "#034078", "#4DB6D6", "#2B5B8C"]
+  }
+}

@@ -1,104 +1,141 @@
 import MapKit
 import QuartzCore
+import SelfspaceUI
 import SwiftUI
 import WaymarkCore
 
 struct FamilyMapView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.selfspaceTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
 
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var glideController = CameraGlideController()
     @State private var showSafeZones = false
     @State private var showFamilySheet = false
+    @State private var sheetExpanded = false
+    @State private var dragOffset: CGFloat = 0
 
     var body: some View {
-        NavigationStack {
-            ZStack(alignment: .bottom) {
-                Map(position: $cameraPosition) {
-                    ForEach(appState.allMonitoredZones) { zone in
-                        MapCircle(
-                            center: CLLocationCoordinate2D(latitude: zone.lat, longitude: zone.lon),
-                            radius: zone.radius
-                        )
-                        .foregroundStyle((zone.isShared ? Color.blue : Color.teal).opacity(0.12))
-                        .stroke((zone.isShared ? Color.blue : Color.teal).opacity(0.55), lineWidth: 1.5)
-                    }
+        let palette = theme.palette(for: colorScheme)
 
-                    ForEach(appState.members) { member in
-                        if let loc = member.location {
-                            Annotation(
-                                member.profile.displayName,
-                                coordinate: CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
-                            ) {
-                                MemberPinView(member: member, location: loc)
-                                    .animation(.easeInOut(duration: 0.8), value: loc.lat)
-                                    .animation(.easeInOut(duration: 0.8), value: loc.lon)
-                            }
-                        }
-                    }
-                }
-                .mapControls {
-                    MapCompass()
-                    MapUserLocationButton()
-                }
-                .onMapCameraChange(frequency: .continuous) { context in
-                    glideController.currentCamera = context.camera
-                }
-                .onDisappear {
-                    glideController.stop()
+        ZStack(alignment: .bottom) {
+            // 60% full-bleed map canvas
+            Map(position: $cameraPosition) {
+                ForEach(appState.allMonitoredZones) { zone in
+                    MapCircle(
+                        center: CLLocationCoordinate2D(latitude: zone.lat, longitude: zone.lon),
+                        radius: zone.radius
+                    )
+                    .foregroundStyle(Color(hex: zone.isShared ? palette.accent : palette.accentSecondary).opacity(0.14))
+                    .stroke(Color(hex: zone.isShared ? palette.accent : palette.accentSecondary).opacity(0.65), lineWidth: 1.5)
                 }
 
-                // Minimal bottom member strip showing Safe Zone & battery status.
-                if !appState.members.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 10) {
-                            ForEach(appState.members) { member in
-                                Button {
-                                    focus(on: member)
-                                } label: {
-                                    MemberChipView(member: member)
-                                }
-                                .buttonStyle(.plain)
-                            }
+                ForEach(Array(appState.members.enumerated()), id: \.element.id) { index, member in
+                    if let loc = member.location {
+                        Annotation(
+                            member.profile.displayName,
+                            coordinate: CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
+                        ) {
+                            MemberPinView(
+                                member: member,
+                                location: loc,
+                                pinColor: palette.pinColor(at: index),
+                                palette: palette
+                            )
+                            .animation(.easeInOut(duration: 0.7), value: loc.lat)
+                            .animation(.easeInOut(duration: 0.7), value: loc.lon)
                         }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
                     }
-                    .background(.ultraThinMaterial)
                 }
             }
-            .navigationTitle("Waymark")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
+            .mapStyle(.standard(elevation: .flat, emphasis: .muted))
+            .mapControls {
+                MapCompass()
+                MapUserLocationButton()
+            }
+            .onMapCameraChange(frequency: .continuous) { context in
+                glideController.currentCamera = context.camera
+            }
+            .onDisappear {
+                glideController.stop()
+            }
+            .ignoresSafeArea()
+
+            // Minimal floating top chrome (Option B)
+            VStack {
+                HStack {
                     Button {
                         showSafeZones = true
                     } label: {
-                        Label("Safe Zones", systemImage: "house.and.flag")
+                        Label("Safe Zones", systemImage: "house")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color(hex: palette.textPrimary))
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(
+                                SelfspaceSurfaceBackground(
+                                    palette: palette,
+                                    theme: theme,
+                                    cornerRadius: theme.cornerRadius.pill,
+                                    useSecondary: true
+                                )
+                            )
+                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.10), radius: 10, y: 3)
                     }
-                }
-                ToolbarItem(placement: .topBarTrailing) {
+
+                    Spacer()
+
                     Button {
                         showFamilySheet = true
                     } label: {
-                        Label("Family", systemImage: "person.2")
+                        Image(systemName: "person.2")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color(hex: palette.textPrimary))
+                            .frame(width: 40, height: 40)
+                            .background(
+                                SelfspaceSurfaceBackground(
+                                    palette: palette,
+                                    theme: theme,
+                                    cornerRadius: theme.cornerRadius.pill,
+                                    useSecondary: true
+                                )
+                            )
+                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.10), radius: 10, y: 3)
                     }
+                    .accessibilityLabel("Family")
                 }
+                .padding(.horizontal, theme.density.horizontalPadding)
+                .padding(.top, 10)
+
+                Spacer()
             }
-            .sheet(isPresented: $showSafeZones) {
-                SafeZonesView()
-            }
-            .sheet(isPresented: $showFamilySheet) {
-                FamilyManageView()
-            }
-            .sheet(isPresented: Binding(
-                get: { appState.pendingRecoveryKeyToSave != nil },
-                set: { if !$0 { appState.pendingRecoveryKeyToSave = nil } }
-            )) {
-                if let key = appState.pendingRecoveryKeyToSave {
-                    RecoveryKeySheet(recoveryKey: key) {
-                        appState.pendingRecoveryKeyToSave = nil
-                    }
+
+            // Option B: Peekable rounded bottom sheet (no subtitles, no middle dots)
+            BottomFamilySheet(
+                members: appState.members,
+                palette: palette,
+                theme: theme,
+                isExpanded: $sheetExpanded,
+                dragOffset: $dragOffset,
+                onSelectMember: { member in
+                    focus(on: member)
+                }
+            )
+        }
+        .sheet(isPresented: $showSafeZones) {
+            SafeZonesView()
+        }
+        .sheet(isPresented: $showFamilySheet) {
+            FamilyManageView()
+        }
+        .sheet(isPresented: Binding(
+            get: { appState.pendingRecoveryKeyToSave != nil },
+            set: { if !$0 { appState.pendingRecoveryKeyToSave = nil } }
+        )) {
+            if let key = appState.pendingRecoveryKeyToSave {
+                RecoveryKeySheet(recoveryKey: key, palette: palette) {
+                    appState.pendingRecoveryKeyToSave = nil
                 }
             }
         }
@@ -109,6 +146,221 @@ struct FamilyMapView: View {
         let target = CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
         glideController.glide(to: target, targetDistance: 1200) { camera in
             cameraPosition = .camera(camera)
+        }
+    }
+}
+
+private struct BottomFamilySheet: View {
+    let members: [DecryptedMember]
+    let palette: SelfspacePalette
+    let theme: SelfspaceTheme
+    @Binding var isExpanded: Bool
+    @Binding var dragOffset: CGFloat
+    let onSelectMember: (DecryptedMember) -> Void
+
+    var body: some View {
+        let visibleMembers = isExpanded ? members : Array(members.prefix(3))
+        let sheetRadius = theme.cornerRadius.sheet
+
+        VStack(spacing: 0) {
+            // Grabber handle
+            Capsule()
+                .fill(Color(hex: palette.textSecondary).opacity(0.35))
+                .frame(width: 36, height: 4)
+                .padding(.top, 10)
+                .padding(.bottom, 12)
+
+            // Standing-alone heading (strictly no subtitle)
+            HStack {
+                Text("Family")
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(Color(hex: palette.textPrimary))
+                Spacer()
+                if members.count > 3 {
+                    Button {
+                        withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                            isExpanded.toggle()
+                        }
+                    } label: {
+                        Text(isExpanded ? "Less" : "All")
+                            .font(.subheadline.weight(.semibold))
+                            .foregroundStyle(Color(hex: palette.accentSecondary))
+                    }
+                }
+            }
+            .padding(.horizontal, theme.density.horizontalPadding)
+            .padding(.bottom, 12)
+
+            // Flat grouped member list (no nested boxes, no middle dots)
+            VStack(spacing: 0) {
+                ForEach(Array(visibleMembers.enumerated()), id: \.element.id) { index, member in
+                    Button {
+                        onSelectMember(member)
+                    } label: {
+                        MemberRowView(
+                            member: member,
+                            pinColor: palette.pinColor(at: index),
+                            palette: palette,
+                            theme: theme
+                        )
+                    }
+                    .buttonStyle(.plain)
+
+                    if index < visibleMembers.count - 1 {
+                        Divider()
+                            .overlay(Color(hex: palette.divider).opacity(0.45))
+                            .padding(.leading, 64)
+                    }
+                }
+            }
+            .background(
+                RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                    .fill(Color(hex: palette.surfaceSecondary))
+            )
+            .padding(.horizontal, theme.density.horizontalPadding)
+            .padding(.bottom, 14)
+        }
+        .background(
+            SelfspaceSurfaceBackground(
+                palette: palette,
+                theme: theme,
+                cornerRadius: sheetRadius,
+                useSecondary: false
+            )
+            .ignoresSafeArea(edges: .bottom)
+        )
+        .shadow(color: .black.opacity(0.12), radius: 18, y: -4)
+        .offset(y: max(-24, dragOffset))
+        .gesture(
+            DragGesture()
+                .onChanged { value in
+                    dragOffset = value.translation.height * 0.4
+                }
+                .onEnded { value in
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
+                        if value.translation.height < -40 {
+                            isExpanded = true
+                        } else if value.translation.height > 40 {
+                            isExpanded = false
+                        }
+                        dragOffset = 0
+                    }
+                }
+        )
+    }
+}
+
+private struct MemberRowView: View {
+    let member: DecryptedMember
+    let pinColor: Color
+    let palette: SelfspacePalette
+    let theme: SelfspaceTheme
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle()
+                .fill(pinColor)
+                .frame(width: 38, height: 38)
+                .overlay(
+                    Text(String(member.profile.displayName.prefix(1)).uppercased())
+                        .font(.subheadline.weight(.bold))
+                        .foregroundStyle(Color(hex: palette.onAccent))
+                )
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(member.profile.displayName)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(Color(hex: palette.textPrimary))
+
+                Text(statusLabel)
+                    .font(.footnote)
+                    .foregroundStyle(Color(hex: palette.textSecondary))
+            }
+
+            Spacer()
+
+            VStack(alignment: .trailing, spacing: 2) {
+                if let bat = member.location?.bat {
+                    let chg = member.location?.chg ?? false
+                    HStack(spacing: 4) {
+                        Image(systemName: batterySymbol(level: bat, charging: chg))
+                            .font(.caption)
+                            .foregroundStyle(batteryColor(level: bat, charging: chg, palette: palette))
+                        Text("\(Int((bat * 100).rounded()))%")
+                            .font(.footnote.monospacedDigit().weight(.medium))
+                            .foregroundStyle(Color(hex: palette.textPrimary))
+                    }
+                }
+                if let updated = member.locationUpdatedAt {
+                    Text(relativeAge(since: updated))
+                        .font(.caption2.monospacedDigit())
+                        .foregroundStyle(Color(hex: palette.textSecondary))
+                }
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, theme.density.rowVerticalPadding)
+        .contentShape(Rectangle())
+    }
+
+    private var statusLabel: String {
+        if let zone = member.location?.safeZone {
+            return "At \(zone.name)"
+        }
+        if member.location?.mode == .driving {
+            return "Driving"
+        }
+        if member.location != nil {
+            return "Active"
+        }
+        return "Waiting"
+    }
+
+    private func relativeAge(since date: Date) -> String {
+        let sec = max(0, Int(Date().timeIntervalSince(date)))
+        if sec < 60 { return "Now" }
+        let min = sec / 60
+        if min < 60 { return "\(min)m ago" }
+        let hr = min / 60
+        if hr < 24 { return "\(hr)h ago" }
+        return "\(hr / 24)d ago"
+    }
+}
+
+private struct MemberPinView: View {
+    let member: DecryptedMember
+    let location: LocationPayload
+    let pinColor: Color
+    let palette: SelfspacePalette
+
+    var body: some View {
+        VStack(spacing: 3) {
+            ZStack {
+                Circle()
+                    .fill(pinColor)
+                    .frame(width: 40, height: 40)
+                    .overlay(Circle().stroke(Color(hex: palette.background), lineWidth: 2.5))
+                    .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
+                Text(String(member.profile.displayName.prefix(1)).uppercased())
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(Color(hex: palette.onAccent))
+            }
+
+            if let bat = location.bat {
+                let chg = location.chg ?? false
+                HStack(spacing: 3) {
+                    Image(systemName: batterySymbol(level: bat, charging: chg))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(batteryColor(level: bat, charging: chg, palette: palette))
+                    Text("\(Int((bat * 100).rounded()))%")
+                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
+                        .foregroundStyle(Color(hex: palette.textPrimary))
+                }
+                .padding(.horizontal, 7)
+                .padding(.vertical, 2)
+                .background(Color(hex: palette.surfaceSecondary).opacity(0.95), in: Capsule())
+                .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
+            }
         }
     }
 }
@@ -177,12 +429,13 @@ private final class CameraGlideController: NSObject {
 
         let rawT = (CACurrentMediaTime() - startTime) / duration
         if rawT >= 1.0 {
-            onUpdate(MapCamera(centerCoordinate: targetCoordinate, distance: targetDistance))
+            let finalCam = MapCamera(centerCoordinate: targetCoordinate, distance: targetDistance)
+            self.currentCamera = finalCam
+            onUpdate(finalCam)
             stop()
             return
         }
 
-        // Smooth cubic ease-in-out.
         let t = rawT < 0.5
             ? 4.0 * rawT * rawT * rawT
             : 1.0 - pow(-2.0 * rawT + 2.0, 3.0) / 2.0
@@ -190,7 +443,6 @@ private final class CameraGlideController: NSObject {
         let lat = start.centerCoordinate.latitude + (targetCoordinate.latitude - start.centerCoordinate.latitude) * t
         let lon = start.centerCoordinate.longitude + (targetCoordinate.longitude - start.centerCoordinate.longitude) * t
 
-        // Parabolic altitude lift peaking cleanly at t = 0.5 (zero pause, zero seam).
         let linearDist = start.distance + (targetDistance - start.distance) * t
         let arc = 4.0 * t * (1.0 - t) * arcBoost
         let distance = max(200.0, linearDist + arc)
@@ -201,131 +453,33 @@ private final class CameraGlideController: NSObject {
     }
 }
 
-private struct MemberPinView: View {
-    let member: DecryptedMember
-    let location: LocationPayload
-
-    var body: some View {
-        VStack(spacing: 3) {
-            ZStack {
-                Circle()
-                    .fill(.blue)
-                    .frame(width: 38, height: 38)
-                    .shadow(radius: 3)
-                Text(String(member.profile.displayName.prefix(1)).uppercased())
-                    .font(.headline.bold())
-                    .foregroundStyle(.white)
-            }
-
-            if let bat = location.bat {
-                HStack(spacing: 2) {
-                    Image(systemName: batterySymbol(level: bat, charging: location.chg ?? false))
-                        .font(.caption2)
-                        .foregroundStyle(batteryColor(level: bat, charging: location.chg ?? false))
-                    Text("\(Int((bat * 100).rounded()))%")
-                        .font(.caption2.monospacedDigit().bold())
-                }
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .background(.thinMaterial, in: Capsule())
-            }
-        }
-    }
-}
-
-private struct MemberChipView: View {
-    let member: DecryptedMember
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(.blue.opacity(0.18))
-                .frame(width: 32, height: 32)
-                .overlay(
-                    Text(String(member.profile.displayName.prefix(1)).uppercased())
-                        .font(.subheadline.bold())
-                        .foregroundStyle(.blue)
-                )
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(member.profile.displayName)
-                    .font(.subheadline.weight(.semibold))
-                Text(statusLine)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-
-            if let bat = member.location?.bat {
-                let chg = member.location?.chg ?? false
-                HStack(spacing: 2) {
-                    Image(systemName: batterySymbol(level: bat, charging: chg))
-                        .foregroundStyle(batteryColor(level: bat, charging: chg))
-                    Text("\(Int((bat * 100).rounded()))%")
-                        .monospacedDigit()
-                }
-                .font(.caption2.weight(.medium))
-            }
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.background, in: RoundedRectangle(cornerRadius: 14))
-        .shadow(color: .black.opacity(0.06), radius: 3, y: 1)
-    }
-
-    private var statusLine: String {
-        let base: String
-        if let zone = member.location?.safeZone {
-            base = "At \(zone.name)"
-        } else if member.location?.mode == .driving {
-            base = "Driving"
-        } else if member.location != nil {
-            base = "Active"
-        } else {
-            return "Waiting for location"
-        }
-        guard let updated = member.locationUpdatedAt else { return base }
-        return "\(base) · \(Self.relativeAge(since: updated))"
-    }
-
-    private static func relativeAge(since date: Date) -> String {
-        let sec = max(0, Int(Date().timeIntervalSince(date)))
-        if sec < 60 { return "now" }
-        let min = sec / 60
-        if min < 60 { return "\(min)m ago" }
-        let hr = min / 60
-        if hr < 24 { return "\(hr)h ago" }
-        return "\(hr / 24)d ago"
-    }
-}
-
 private struct RecoveryKeySheet: View {
     let recoveryKey: String
+    let palette: SelfspacePalette
     let onDismiss: () -> Void
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 20) {
+            VStack(spacing: 24) {
                 Image(systemName: "key.fill")
-                    .font(.system(size: 44))
-                    .foregroundStyle(.orange)
-                Text("Save Your Recovery Key")
+                    .font(.system(size: 40))
+                    .foregroundStyle(Color(hex: palette.accent))
+                Text("Recovery Key")
                     .font(.title2.bold())
-                Text("Waymark is zero-knowledge. If you ever lose your iPhone, this key is the only way to recover Family Leader access.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Color(hex: palette.textPrimary))
 
                 Text(recoveryKey)
                     .font(.system(.callout, design: .monospaced))
+                    .foregroundStyle(Color(hex: palette.textPrimary))
                     .padding()
                     .frame(maxWidth: .infinity)
-                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+                    .background(Color(hex: palette.surface), in: RoundedRectangle(cornerRadius: 12))
                     .textSelection(.enabled)
 
                 Button {
                     UIPasteboard.general.string = recoveryKey
                 } label: {
-                    Label("Copy Recovery Key", systemImage: "doc.on.doc")
+                    Label("Copy", systemImage: "doc.on.doc")
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
@@ -335,14 +489,14 @@ private struct RecoveryKeySheet: View {
                 Button {
                     onDismiss()
                 } label: {
-                    Text("I've Saved It Safely")
+                    Text("Done")
                         .frame(maxWidth: .infinity)
                         .bold()
                 }
                 .buttonStyle(.borderedProminent)
             }
             .padding()
-            .navigationTitle("Leader Recovery Key")
+            .background(Color(hex: palette.background))
             .navigationBarTitleDisplayMode(.inline)
         }
         .interactiveDismissDisabled()
@@ -360,8 +514,8 @@ private func batterySymbol(level: Double, charging: Bool) -> String {
     }
 }
 
-private func batteryColor(level: Double, charging: Bool) -> Color {
-    if charging { return .green }
-    if level <= 0.20 { return .red }
-    return .primary
+private func batteryColor(level: Double, charging: Bool, palette: SelfspacePalette) -> Color {
+    if charging { return Color(hex: palette.success) }
+    if level <= 0.20 { return Color(hex: palette.danger) }
+    return Color(hex: palette.textSecondary)
 }

@@ -1,45 +1,65 @@
 import CoreImage.CIFilterBuiltins
+import SelfspaceUI
 import SwiftUI
+import UniformTypeIdentifiers
 import WaymarkCore
 
 struct FamilyManageView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var themeStore: SelfspaceThemeStore
+    @Environment(\.selfspaceTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
 
     @State private var inviteQRString: String?
     @State private var isGeneratingInvite = false
+    @State private var showThemeImporter = false
     @State private var errorText: String?
 
     var body: some View {
+        let palette = theme.palette(for: colorScheme)
+
         NavigationStack {
             List {
                 if appState.myRole.isAdmin {
-                    Section("Invite Family Member") {
+                    Section {
                         Button {
                             Task { await generateInvite() }
                         } label: {
                             if isGeneratingInvite {
                                 ProgressView()
                             } else {
-                                Label("Show Invite QR Code", systemImage: "qrcode")
+                                Label("Invite Member", systemImage: "qrcode")
+                                    .fontWeight(.medium)
                             }
                         }
                     }
                 }
 
-                Section("Family Members (Key Epoch \(appState.currentEpoch))") {
-                    ForEach(appState.members) { member in
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(member.profile.displayName)
-                                    .font(.headline)
-                                Text(member.role.displayTitle)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
+                Section("Members") {
+                    ForEach(Array(appState.members.enumerated()), id: \.element.id) { index, member in
+                        HStack(spacing: 12) {
+                            Circle()
+                                .fill(palette.pinColor(at: index))
+                                .frame(width: 34, height: 34)
+                                .overlay(
+                                    Text(String(member.profile.displayName.prefix(1)).uppercased())
+                                        .font(.caption.weight(.bold))
+                                        .foregroundStyle(Color(hex: palette.onAccent))
+                                )
+
+                            Text(member.profile.displayName)
+                                .font(.body.weight(.medium))
+                                .foregroundStyle(Color(hex: palette.textPrimary))
+
                             Spacer()
+
+                            Text(member.role.displayTitle)
+                                .font(.subheadline)
+                                .foregroundStyle(Color(hex: palette.textSecondary))
+
                             if appState.myRole == .leader && member.role != .leader {
-                                Menu("Manage") {
+                                Menu {
                                     if member.role == .member {
                                         Button("Promote to Co-Leader") {
                                             Task { try? await appState.setMemberRole(memberID: member.id, role: .coLeader) }
@@ -49,11 +69,13 @@ struct FamilyManageView: View {
                                             Task { try? await appState.setMemberRole(memberID: member.id, role: .member) }
                                         }
                                     }
-                                    Button("Remove & Rotate Key", role: .destructive) {
+                                    Button("Remove", role: .destructive) {
                                         Task { try? await appState.rotateFamilyKey(removingMemberID: member.id) }
                                     }
+                                } label: {
+                                    Image(systemName: "ellipsis.circle")
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
                                 }
-                                .font(.subheadline)
                             } else if appState.myRole == .coLeader && member.role == .member {
                                 Button("Remove", role: .destructive) {
                                     Task { try? await appState.rotateFamilyKey(removingMemberID: member.id) }
@@ -61,10 +83,11 @@ struct FamilyManageView: View {
                                 .font(.subheadline)
                             }
                         }
+                        .padding(.vertical, 2)
                     }
                 }
 
-                Section("Encrypted History Retention") {
+                Section("History Retention") {
                     if appState.myRole.isAdmin {
                         Picker("Retention", selection: Binding(
                             get: { appState.retention },
@@ -81,23 +104,56 @@ struct FamilyManageView: View {
                     }
                 }
 
+                Section("Appearance") {
+                    LabeledContent("Theme", value: themeStore.currentTheme.name)
+
+                    Button {
+                        showThemeImporter = true
+                    } label: {
+                        Label("Import Theme", systemImage: "square.and.arrow.down")
+                    }
+
+                    if themeStore.currentTheme.id != SelfspaceTheme.defaultPrussian.id {
+                        Button("Reset to Default") {
+                            themeStore.resetToDefault()
+                        }
+                    }
+                }
+
                 if let errorText {
                     Section {
-                        Text(errorText).foregroundStyle(.red).font(.footnote)
+                        Text(errorText)
+                            .foregroundStyle(Color(hex: palette.danger))
+                            .font(.footnote)
                     }
                 }
 
                 Section {
-                    Button("Sign Out of This Device", role: .destructive) {
+                    Button("Sign Out", role: .destructive) {
                         appState.signOutLocally()
                         dismiss()
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color(hex: palette.background))
             .navigationTitle("Family")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
+                }
+            }
+            .fileImporter(
+                isPresented: $showThemeImporter,
+                allowedContentTypes: [.json],
+                allowsMultipleSelection: false
+            ) { result in
+                do {
+                    guard let url = try result.get().first else { return }
+                    try themeStore.importTheme(from: url)
+                    errorText = nil
+                } catch {
+                    errorText = "Invalid theme file: \(error.localizedDescription)"
                 }
             }
             .sheet(isPresented: Binding(
@@ -105,7 +161,7 @@ struct FamilyManageView: View {
                 set: { if !$0 { inviteQRString = nil } }
             )) {
                 if let qr = inviteQRString {
-                    InviteQRCodeSheet(uri: qr)
+                    InviteQRCodeSheet(uri: qr, palette: palette)
                 }
             }
         }
@@ -125,18 +181,12 @@ struct FamilyManageView: View {
 
 private struct InviteQRCodeSheet: View {
     let uri: String
+    let palette: SelfspacePalette
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: 18) {
-                Text("Scan on the new family member's iPhone")
-                    .font(.headline)
-                Text("Single-use invite valid for 10 minutes. Transfers the Family Key directly camera-to-camera.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-
+            VStack(spacing: 24) {
                 if let image = makeQRImage(from: uri) {
                     Image(uiImage: image)
                         .interpolation(.none)
@@ -145,20 +195,22 @@ private struct InviteQRCodeSheet: View {
                         .frame(width: 240, height: 240)
                         .padding()
                         .background(.white, in: RoundedRectangle(cornerRadius: 16))
-                        .shadow(radius: 4)
+                        .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
                 }
 
                 Button {
                     UIPasteboard.general.string = uri
                 } label: {
-                    Label("Copy Invite Link", systemImage: "doc.on.doc")
+                    Label("Copy Link", systemImage: "doc.on.doc")
+                        .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
 
                 Spacer()
             }
             .padding()
-            .navigationTitle("Family Invite")
+            .background(Color(hex: palette.background))
+            .navigationTitle("Invite Member")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

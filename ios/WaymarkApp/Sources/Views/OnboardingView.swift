@@ -1,8 +1,11 @@
+import SelfspaceUI
 import SwiftUI
 import WaymarkCore
 
 struct OnboardingView: View {
     @EnvironmentObject private var appState: AppState
+    @Environment(\.selfspaceTheme) private var theme
+    @Environment(\.colorScheme) private var colorScheme
 
     enum Mode: String, CaseIterable, Identifiable {
         case join = "Join Family"
@@ -21,18 +24,11 @@ struct OnboardingView: View {
     @State private var localError: String?
 
     var body: some View {
+        let palette = theme.palette(for: colorScheme)
+
         NavigationStack {
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Waymark")
-                            .font(.largeTitle.bold())
-                        Text("Private, low-battery, end-to-end encrypted family locator.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
-
                     Picker("Mode", selection: $mode) {
                         ForEach(Mode.allCases) { m in
                             Text(m.rawValue).tag(m)
@@ -106,7 +102,9 @@ struct OnboardingView: View {
                     .disabled(isWorking || displayName.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
             }
-            .navigationTitle("Welcome")
+            .scrollContentBackground(.hidden)
+            .background(Color(hex: palette.background))
+            .navigationTitle("Waymark")
             .sheet(isPresented: $showScanner) {
                 NavigationStack {
                     QRScannerView { code in
