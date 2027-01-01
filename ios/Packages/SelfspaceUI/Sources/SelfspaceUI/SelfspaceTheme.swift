@@ -164,7 +164,7 @@ public struct SelfspaceTheme: Codable, Sendable, Equatable, Identifiable {
         colorScheme == .dark ? dark : light
     }
 
-    /// Single built-in default Selfspace theme: Prussian Blue / Deep Navy / Yale Blue / Cerulean / Warm White.
+    /// Single built-in default Selfspace theme: lifted Prussian Blue / Deep Navy / Yale Blue / Cerulean / Warm White.
     public static let defaultPrussian = SelfspaceTheme(
         schemaVersion: 1,
         id: "selfspace.default.prussian",
@@ -177,33 +177,33 @@ public struct SelfspaceTheme: Codable, Sendable, Equatable, Identifiable {
         density: .comfortable,
         light: SelfspacePalette(
             background: "#FEFCFB",
-            surface: "#EFF3F7",
+            surface: "#EDF2F7",
             surfaceSecondary: "#FEFCFB",
-            textPrimary: "#0A1128",
-            textSecondary: "#3B4D6B",
-            accent: "#1282A2",
-            accentSecondary: "#034078",
+            textPrimary: "#0E1838",
+            textSecondary: "#415678",
+            accent: "#1996BA",
+            accentSecondary: "#0D5291",
             onAccent: "#FEFCFB",
-            divider: "#C7D3E0",
+            divider: "#C7D5E4",
             danger: "#B5281F",
-            success: "#0F708C",
+            success: "#1282A2",
             warning: "#8E4E00",
-            memberPins: ["#034078", "#1282A2", "#001F54", "#0A1128"]
+            memberPins: ["#0D5291", "#1996BA", "#0B2C66", "#2B6DA3"]
         ),
         dark: SelfspacePalette(
-            background: "#0A1128",
-            surface: "#001F54",
-            surfaceSecondary: "#034078",
+            background: "#0E1838",
+            surface: "#0B2C66",
+            surfaceSecondary: "#104D8A",
             textPrimary: "#FEFCFB",
-            textSecondary: "#A3B4CC",
-            accent: "#1282A2",
-            accentSecondary: "#034078",
+            textSecondary: "#B0C2DB",
+            accent: "#1996BA",
+            accentSecondary: "#0D5291",
             onAccent: "#FEFCFB",
-            divider: "#1D3B70",
+            divider: "#2A4F8C",
             danger: "#FF7162",
-            success: "#4DB6D6",
+            success: "#55C2E3",
             warning: "#FFB778",
-            memberPins: ["#1282A2", "#034078", "#4DB6D6", "#2B5B8C"]
+            memberPins: ["#1996BA", "#0D5291", "#55C2E3", "#2F6EA3"]
         )
     )
 }

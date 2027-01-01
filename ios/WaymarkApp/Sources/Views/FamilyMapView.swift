@@ -14,6 +14,7 @@ struct FamilyMapView: View {
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var glideController = CameraGlideController()
     @State private var mapHeading: Double = 0
+    @State private var cameraDistance: Double = 1200
     @State private var showSafeZones = false
     @State private var showFamilyScreen = false
     @State private var sheetExpanded = false
@@ -21,6 +22,7 @@ struct FamilyMapView: View {
 
     var body: some View {
         let palette = theme.palette(for: colorScheme)
+        let pinCoords = computeDisplayCoordinates(members: appState.members, cameraDistance: cameraDistance)
 
         ZStack(alignment: .bottom) {
             // Full-bleed map canvas (no stock Apple controls — custom themed controls replace them)
@@ -35,10 +37,10 @@ struct FamilyMapView: View {
                 }
 
                 ForEach(Array(appState.members.enumerated()), id: \.element.id) { index, member in
-                    if let loc = member.location {
+                    if let loc = member.location, let coord = pinCoords[member.id] {
                         Annotation(
                             "",
-                            coordinate: CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
+                            coordinate: coord
                         ) {
                             StitchMemberPinView(
                                 member: member,
@@ -49,8 +51,8 @@ struct FamilyMapView: View {
                             .onTapGesture {
                                 focus(on: member)
                             }
-                            .animation(.easeInOut(duration: 0.7), value: loc.lat)
-                            .animation(.easeInOut(duration: 0.7), value: loc.lon)
+                            .animation(.easeInOut(duration: 0.35), value: coord.latitude)
+                            .animation(.easeInOut(duration: 0.35), value: coord.longitude)
                         }
                     }
                 }
@@ -60,6 +62,11 @@ struct FamilyMapView: View {
             .onMapCameraChange(frequency: .continuous) { context in
                 glideController.currentCamera = context.camera
                 mapHeading = context.camera.heading
+                let newDist = context.camera.distance
+                // Only update SwiftUI state when zoom changes meaningfully so pin fan-out stays responsive without frame churn.
+                if abs(newDist - cameraDistance) / max(cameraDistance, 1) > 0.12 {
+                    cameraDistance = newDist
+                }
             }
             .onDisappear {
                 glideController.stop()
@@ -188,6 +195,67 @@ struct FamilyMapView: View {
             cameraPosition = .camera(northCamera)
         }
     }
+
+    /// Fans out co-located members (including everyone inside the same Safe Zone) symmetrically so pins never stack.
+    private func computeDisplayCoordinates(
+        members: [DecryptedMember],
+        cameraDistance: Double
+    ) -> [String: CLLocationCoordinate2D] {
+        var result: [String: CLLocationCoordinate2D] = [:]
+        var groups: [[DecryptedMember]] = []
+
+        for m in members {
+            guard let loc = m.location else { continue }
+            if let idx = groups.firstIndex(where: { group in
+                guard let first = group.first?.location else { return false }
+                if let z1 = first.safeZone?.name, let z2 = loc.safeZone?.name, z1 == z2 {
+                    return true
+                }
+                return SafeZoneRules.distanceMeters(
+                    lat1: first.lat, lon1: first.lon,
+                    lat2: loc.lat, lon2: loc.lon
+                ) < 35.0
+            }) {
+                groups[idx].append(m)
+            } else {
+                groups.append([m])
+            }
+        }
+
+        // Convert visual spacing (~32pt offset) into meters based on current camera distance.
+        let spreadMeters = max(18.0, cameraDistance * 0.032)
+
+        for group in groups {
+            if group.count == 1, let only = group.first, let loc = only.location {
+                result[only.id] = CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
+                continue
+            }
+
+            let centerLat = group.compactMap { $0.location?.lat }.reduce(0, +) / Double(group.count)
+            let centerLon = group.compactMap { $0.location?.lon }.reduce(0, +) / Double(group.count)
+            let metersPerDegLat = 111_320.0
+            let metersPerDegLon = max(1.0, 111_320.0 * cos(centerLat * .pi / 180.0))
+
+            for (i, member) in group.enumerated() {
+                let angle: Double
+                if group.count == 2 {
+                    // Two people sit cleanly side-by-side horizontally.
+                    angle = (i == 0) ? .pi : 0.0
+                } else {
+                    // Three or more arrange symmetrically around the Safe Zone center.
+                    angle = (2.0 * .pi * Double(i)) / Double(group.count) - (.pi / 2.0)
+                }
+                let dLat = (sin(angle) * spreadMeters) / metersPerDegLat
+                let dLon = (cos(angle) * spreadMeters) / metersPerDegLon
+                result[member.id] = CLLocationCoordinate2D(
+                    latitude: centerLat + dLat,
+                    longitude: centerLon + dLon
+                )
+            }
+        }
+
+        return result
+    }
 }
 
 /// Stitch Option B bottom sheet: peeked shows members + Safe Zones chip + settings icon;
@@ -262,22 +330,6 @@ private struct PeekableFamilySheet: View {
                     isExpanded.toggle()
                 }
             }
-            .gesture(
-                DragGesture(minimumDistance: 8)
-                    .onChanged { value in
-                        dragTranslation = value.translation.height
-                    }
-                    .onEnded { value in
-                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
-                            if value.translation.height < -45 || value.predictedEndTranslation.height < -90 {
-                                isExpanded = true
-                            } else if value.translation.height > 45 || value.predictedEndTranslation.height > 90 {
-                                isExpanded = false
-                            }
-                            dragTranslation = 0
-                        }
-                    }
-            )
 
             // Scrollable sheet body
             ScrollView(showsIndicators: false) {
@@ -425,21 +477,6 @@ private struct PeekableFamilySheet: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 4)
                         }
-
-                        Button {
-                            appState.signOutLocally()
-                        } label: {
-                            Text("Sign Out")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Color(hex: palette.danger))
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 15)
-                                .background(
-                                    RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
-                                        .fill(Color(hex: palette.surfaceSecondary))
-                                )
-                        }
-                        .buttonStyle(.plain)
                     }
                 }
                 .padding(.horizontal, theme.density.horizontalPadding)
@@ -459,6 +496,28 @@ private struct PeekableFamilySheet: View {
         )
         .shadow(color: .black.opacity(0.14), radius: 20, y: -4)
         .offset(y: max(-40, min(60, dragTranslation * 0.35)))
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 12)
+                .onChanged { value in
+                    // Only track predominantly vertical swipes anywhere on the sheet.
+                    guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                    dragTranslation = value.translation.height
+                }
+                .onEnded { value in
+                    guard abs(value.translation.height) > abs(value.translation.width) else {
+                        dragTranslation = 0
+                        return
+                    }
+                    withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
+                        if value.translation.height < -32 || value.predictedEndTranslation.height < -70 {
+                            isExpanded = true
+                        } else if value.translation.height > 36 || value.predictedEndTranslation.height > 80 {
+                            isExpanded = false
+                        }
+                        dragTranslation = 0
+                    }
+                }
+        )
         .fileImporter(
             isPresented: $showThemeImporter,
             allowedContentTypes: [.json],

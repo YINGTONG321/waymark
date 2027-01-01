@@ -14,6 +14,7 @@ struct FamilyManageView: View {
     @State private var inviteQRString: String?
     @State private var isGeneratingInvite = false
     @State private var showThemeImporter = false
+    @State private var showSignOutConfirm = false
     @State private var errorText: String?
 
     var body: some View {
@@ -230,10 +231,9 @@ struct FamilyManageView: View {
                         .padding(.horizontal, 4)
                 }
 
-                // Sign Out full-width card button (matches WaymarkFamily.html)
+                // Sign Out isolated at the bottom with a mandatory confirmation alert
                 Button {
-                    appState.signOutLocally()
-                    dismiss()
+                    showSignOutConfirm = true
                 } label: {
                     Text("Sign Out")
                         .font(.system(size: 15, weight: .semibold))
@@ -246,13 +246,22 @@ struct FamilyManageView: View {
                         )
                 }
                 .buttonStyle(.plain)
-                .padding(.top, 4)
+                .padding(.top, 28)
             }
             .padding(.horizontal, theme.density.horizontalPadding)
             .padding(.top, 16)
             .padding(.bottom, 32)
         }
         .background(Color(hex: palette.background).ignoresSafeArea())
+        .alert("Sign Out of Waymark?", isPresented: $showSignOutConfirm) {
+            Button("Cancel", role: .cancel) {}
+            Button("Sign Out", role: .destructive) {
+                appState.signOutLocally()
+                dismiss()
+            }
+        } message: {
+            Text("This removes your family keys from this iPhone. You will need a new invite QR code or your Recovery Key to sign back in.")
+        }
         .fileImporter(
             isPresented: $showThemeImporter,
             allowedContentTypes: [.json],

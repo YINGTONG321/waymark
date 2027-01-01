@@ -8,9 +8,9 @@ struct OnboardingView: View {
     @Environment(\.colorScheme) private var colorScheme
 
     enum Mode: String, CaseIterable, Identifiable {
-        case join = "Join Family"
-        case setup = "Set Up Server"
-        case recover = "Recover Leader"
+        case join = "Join"
+        case setup = "New Server"
+        case recover = "Recover"
         var id: String { rawValue }
     }
 
@@ -26,108 +26,243 @@ struct OnboardingView: View {
     var body: some View {
         let palette = theme.palette(for: colorScheme)
 
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("Mode", selection: $mode) {
-                        ForEach(Mode.allCases) { m in
-                            Text(m.rawValue).tag(m)
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 24) {
+                // Clean custom segmented mode switcher (no redundant top title)
+                HStack(spacing: 4) {
+                    ForEach(Mode.allCases) { m in
+                        let selected = mode == m
+                        Button {
+                            withAnimation(.easeInOut(duration: 0.18)) {
+                                mode = m
+                                localError = nil
+                            }
+                        } label: {
+                            Text(m.rawValue)
+                                .font(.system(size: 14, weight: .semibold))
+                                .foregroundStyle(selected ? Color(hex: palette.onAccent) : Color(hex: palette.textSecondary))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 10)
+                                .background(
+                                    selected ? Color(hex: palette.accentSecondary) : Color.clear,
+                                    in: RoundedRectangle(cornerRadius: theme.cornerRadius.card - 4, style: .continuous)
+                                )
                         }
+                        .buttonStyle(.plain)
                     }
-                    .pickerStyle(.segmented)
                 }
+                .padding(4)
+                .background(
+                    RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                        .fill(Color(hex: palette.surface))
+                )
 
-                Section("Your Name") {
-                    TextField("e.g., Alex", text: $displayName)
+                // Name input card
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Name")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(hex: palette.textSecondary))
+                        .padding(.horizontal, 4)
+
+                    TextField("Your name", text: $displayName)
                         .textContentType(.givenName)
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(Color(hex: palette.textPrimary))
+                        .padding(16)
+                        .background(
+                            RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                                .fill(Color(hex: palette.surface))
+                        )
                 }
 
+                // Mode-specific card
                 switch mode {
                 case .join:
-                    Section("Family Leader QR Code") {
-                        Button {
-                            showScanner = true
-                        } label: {
-                            Label("Scan Family QR Code", systemImage: "qrcode.viewfinder")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Invite")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textSecondary))
+                            .padding(.horizontal, 4)
+
+                        VStack(spacing: 0) {
+                            Button {
+                                showScanner = true
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "qrcode.viewfinder")
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.accent))
+                                    Text("Scan QR Code")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.accentSecondary))
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
+                                }
+                                .padding(16)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Divider()
+                                .overlay(Color(hex: palette.divider).opacity(0.35))
+                                .padding(.leading, 16)
+
+                            TextField("Paste invite link", text: $uriInput)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 14))
+                                .foregroundStyle(Color(hex: palette.textPrimary))
+                                .padding(16)
                         }
-                        TextField("Or paste waymark://join?...", text: $uriInput)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+                        .background(
+                            RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                                .fill(Color(hex: palette.surface))
+                        )
                     }
+
                 case .setup:
-                    Section("Self-Hosted Server Setup") {
-                        Button {
-                            showScanner = true
-                        } label: {
-                            Label("Scan Server Bootstrap QR", systemImage: "qrcode.viewfinder")
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Server")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textSecondary))
+                            .padding(.horizontal, 4)
+
+                        VStack(spacing: 0) {
+                            Button {
+                                showScanner = true
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "qrcode.viewfinder")
+                                        .font(.system(size: 18, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.accent))
+                                    Text("Scan Setup QR")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.accentSecondary))
+                                    Spacer()
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
+                                }
+                                .padding(16)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            Divider()
+                                .overlay(Color(hex: palette.divider).opacity(0.35))
+                                .padding(.leading, 16)
+
+                            TextField("Paste setup link", text: $uriInput)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 14))
+                                .foregroundStyle(Color(hex: palette.textPrimary))
+                                .padding(16)
                         }
-                        TextField("Paste waymark://bootstrap?...", text: $uriInput)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
+                        .background(
+                            RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                                .fill(Color(hex: palette.surface))
+                        )
                     }
+
                 case .recover:
-                    Section("Leader Recovery") {
-                        TextField("Server URL (https://...)", text: $serverURLInput)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                        TextField("WMK-XXXX-XXXX-...", text: $recoveryKeyInput)
-                            .textInputAutocapitalization(.characters)
-                            .autocorrectionDisabled()
-                            .font(.system(.body, design: .monospaced))
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Recovery")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textSecondary))
+                            .padding(.horizontal, 4)
+
+                        VStack(spacing: 0) {
+                            TextField("https://waymark.example.com", text: $serverURLInput)
+                                .textInputAutocapitalization(.never)
+                                .autocorrectionDisabled()
+                                .keyboardType(.URL)
+                                .font(.system(size: 15))
+                                .foregroundStyle(Color(hex: palette.textPrimary))
+                                .padding(16)
+
+                            Divider()
+                                .overlay(Color(hex: palette.divider).opacity(0.35))
+                                .padding(.leading, 16)
+
+                            TextField("WMK-XXXX-XXXX-...", text: $recoveryKeyInput)
+                                .textInputAutocapitalization(.characters)
+                                .autocorrectionDisabled()
+                                .font(.system(size: 14, design: .monospaced))
+                                .foregroundStyle(Color(hex: palette.textPrimary))
+                                .padding(16)
+                        }
+                        .background(
+                            RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                                .fill(Color(hex: palette.surface))
+                        )
                     }
                 }
 
                 if let localError {
-                    Section {
-                        Text(localError)
-                            .foregroundStyle(.red)
-                            .font(.footnote)
-                    }
+                    Text(localError)
+                        .font(.footnote)
+                        .foregroundStyle(Color(hex: palette.danger))
+                        .padding(.horizontal, 4)
                 }
 
-                Section {
-                    Button {
-                        Task { await submit() }
-                    } label: {
+                // Primary action pill
+                Button {
+                    Task { await submit() }
+                } label: {
+                    Group {
                         if isWorking {
                             ProgressView()
-                                .frame(maxWidth: .infinity)
+                                .tint(Color(hex: palette.onAccent))
                         } else {
                             Text(buttonTitle)
-                                .frame(maxWidth: .infinity)
-                                .bold()
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Color(hex: palette.onAccent))
                         }
                     }
-                    .disabled(isWorking || displayName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 16)
+                    .background(
+                        Color(hex: palette.accent).opacity(canSubmit ? 1 : 0.45),
+                        in: RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                    )
                 }
+                .buttonStyle(.plain)
+                .disabled(!canSubmit || isWorking)
+                .padding(.top, 8)
             }
-            .scrollContentBackground(.hidden)
-            .background(Color(hex: palette.background))
-            .navigationTitle("Waymark")
-            .sheet(isPresented: $showScanner) {
-                NavigationStack {
-                    QRScannerView { code in
-                        uriInput = code
-                        showScanner = false
-                    }
-                    .ignoresSafeArea()
-                    .navigationTitle("Scan QR Code")
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Cancel") { showScanner = false }
-                        }
+            .padding(.horizontal, theme.density.horizontalPadding)
+            .padding(.top, 28)
+            .padding(.bottom, 32)
+        }
+        .background(Color(hex: palette.background).ignoresSafeArea())
+        .sheet(isPresented: $showScanner) {
+            NavigationStack {
+                QRScannerView { code in
+                    uriInput = code
+                    showScanner = false
+                }
+                .ignoresSafeArea()
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Cancel") { showScanner = false }
                     }
                 }
             }
         }
     }
 
+    private var canSubmit: Bool {
+        !displayName.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
     private var buttonTitle: String {
         switch mode {
         case .join: return "Join Family"
-        case .setup: return "Claim Family Leader"
-        case .recover: return "Recover Leadership"
+        case .setup: return "Create Family"
+        case .recover: return "Recover"
         }
     }
 
