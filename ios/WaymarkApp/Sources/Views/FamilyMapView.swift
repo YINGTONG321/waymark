@@ -1,4 +1,5 @@
 import MapKit
+import QuartzCore
 import SwiftUI
 import WaymarkCore
 
@@ -6,8 +7,7 @@ struct FamilyMapView: View {
     @EnvironmentObject private var appState: AppState
 
     @State private var cameraPosition: MapCameraPosition = .automatic
-    @State private var focusTarget: CameraFocusTarget?
-    @State private var cameraTracker = CameraTracker()
+    @State private var glideController = CameraGlideController()
     @State private var showSafeZones = false
     @State private var showFamilySheet = false
 
@@ -42,37 +42,10 @@ struct FamilyMapView: View {
                     MapUserLocationButton()
                 }
                 .onMapCameraChange(frequency: .continuous) { context in
-                    cameraTracker.current = context.camera
+                    glideController.currentCamera = context.camera
                 }
-                .mapCameraKeyframeAnimator(trigger: focusTarget) { initialCamera in
-                    let target = focusTarget?.coordinate ?? initialCamera.centerCoordinate
-                    let start = initialCamera.centerCoordinate
-                    let meters = SafeZoneRules.distanceMeters(
-                        lat1: start.latitude, lon1: start.longitude,
-                        lat2: target.latitude, lon2: target.longitude
-                    )
-                    let targetDistance = 1200.0
-                    let isLongHop = meters > 1500
-                    let totalDuration = isLongHop ? min(max(0.85, meters / 18_000.0), 1.35) : 0.65
-                    let peakDistance = isLongHop
-                        ? min(max(meters * 1.9, 3200.0), 60_000.0)
-                        : max(initialCamera.distance, targetDistance)
-
-                    KeyframeTrack(\MapCamera.centerCoordinate.latitude) {
-                        CubicKeyframe(target.latitude, duration: totalDuration)
-                    }
-                    KeyframeTrack(\MapCamera.centerCoordinate.longitude) {
-                        CubicKeyframe(target.longitude, duration: totalDuration)
-                    }
-                    KeyframeTrack(\MapCamera.distance) {
-                        if isLongHop {
-                            // One continuous parabolic glide: gently rise mid-flight and settle back down.
-                            CubicKeyframe(peakDistance, duration: totalDuration * 0.45)
-                            CubicKeyframe(targetDistance, duration: totalDuration * 0.55)
-                        } else {
-                            CubicKeyframe(targetDistance, duration: totalDuration)
-                        }
-                    }
+                .onDisappear {
+                    glideController.stop()
                 }
 
                 // Minimal bottom member strip showing Safe Zone & battery status.
@@ -134,32 +107,97 @@ struct FamilyMapView: View {
     private func focus(on member: DecryptedMember) {
         guard let loc = member.location else { return }
         let target = CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
-
-        // Snap the base camera to the live in-flight position so mid-flight redirects start seamlessly from here.
-        if let live = cameraTracker.current {
-            var tx = Transaction()
-            tx.disablesAnimations = true
-            withTransaction(tx) {
-                cameraPosition = .camera(live)
-            }
-        }
-
-        DispatchQueue.main.async {
-            focusTarget = CameraFocusTarget(coordinate: target)
+        glideController.glide(to: target, targetDistance: 1200) { camera in
+            cameraPosition = .camera(camera)
         }
     }
 }
 
-private final class CameraTracker {
-    var current: MapCamera?
-}
+/// 60/120Hz CADisplayLink camera controller for one unbroken parabolic glide that can be redirected mid-flight.
+@MainActor
+private final class CameraGlideController: NSObject {
+    var currentCamera: MapCamera?
 
-private struct CameraFocusTarget: Equatable {
-    let id = UUID()
-    let coordinate: CLLocationCoordinate2D
+    private var displayLink: CADisplayLink?
+    private var startCamera: MapCamera?
+    private var targetCoordinate = CLLocationCoordinate2D()
+    private var targetDistance: Double = 1200
+    private var arcBoost: Double = 0
+    private var duration: CFTimeInterval = 0.7
+    private var startTime: CFTimeInterval = 0
+    private var onUpdate: ((MapCamera) -> Void)?
 
-    static func == (lhs: CameraFocusTarget, rhs: CameraFocusTarget) -> Bool {
-        lhs.id == rhs.id
+    func glide(to target: CLLocationCoordinate2D, targetDistance: Double, onUpdate: @escaping (MapCamera) -> Void) {
+        guard let start = currentCamera else {
+            onUpdate(MapCamera(centerCoordinate: target, distance: targetDistance))
+            return
+        }
+
+        let meters = SafeZoneRules.distanceMeters(
+            lat1: start.centerCoordinate.latitude,
+            lon1: start.centerCoordinate.longitude,
+            lat2: target.latitude,
+            lon2: target.longitude
+        )
+
+        self.startCamera = start
+        self.targetCoordinate = target
+        self.targetDistance = targetDistance
+        self.onUpdate = onUpdate
+
+        if meters > 1500 {
+            self.duration = min(max(0.8, meters / 18_000.0), 1.35)
+            let desiredPeak = min(max(meters * 1.85, 3000.0), 60_000.0)
+            let baseMid = (start.distance + targetDistance) / 2.0
+            self.arcBoost = max(0, desiredPeak - baseMid)
+        } else {
+            self.duration = 0.55
+            self.arcBoost = 0
+        }
+
+        self.startTime = CACurrentMediaTime()
+
+        if displayLink == nil {
+            let link = CADisplayLink(target: self, selector: #selector(step))
+            link.add(to: .main, forMode: .common)
+            displayLink = link
+        }
+    }
+
+    func stop() {
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+
+    @objc private func step() {
+        guard let start = startCamera, let onUpdate else {
+            stop()
+            return
+        }
+
+        let rawT = (CACurrentMediaTime() - startTime) / duration
+        if rawT >= 1.0 {
+            onUpdate(MapCamera(centerCoordinate: targetCoordinate, distance: targetDistance))
+            stop()
+            return
+        }
+
+        // Smooth cubic ease-in-out.
+        let t = rawT < 0.5
+            ? 4.0 * rawT * rawT * rawT
+            : 1.0 - pow(-2.0 * rawT + 2.0, 3.0) / 2.0
+
+        let lat = start.centerCoordinate.latitude + (targetCoordinate.latitude - start.centerCoordinate.latitude) * t
+        let lon = start.centerCoordinate.longitude + (targetCoordinate.longitude - start.centerCoordinate.longitude) * t
+
+        // Parabolic altitude lift peaking cleanly at t = 0.5 (zero pause, zero seam).
+        let linearDist = start.distance + (targetDistance - start.distance) * t
+        let arc = 4.0 * t * (1.0 - t) * arcBoost
+        let distance = max(200.0, linearDist + arc)
+
+        let next = MapCamera(centerCoordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), distance: distance)
+        self.currentCamera = next
+        onUpdate(next)
     }
 }
 
