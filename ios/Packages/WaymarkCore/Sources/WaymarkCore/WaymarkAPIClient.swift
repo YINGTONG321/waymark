@@ -1,11 +1,20 @@
 import Foundation
 import SelfspaceCrypto
 
-public enum WaymarkAPIError: Error, Equatable {
+public enum WaymarkAPIError: LocalizedError, Equatable {
     case invalidURL
     case httpError(statusCode: Int, message: String)
     case staleKeyEpoch
     case unauthorized
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidURL: return "Invalid server URL."
+        case .httpError(let statusCode, let message): return "Server error (\(statusCode)): \(message)"
+        case .staleKeyEpoch: return "Family key updated. Please refresh."
+        case .unauthorized: return "Unauthorized or expired token."
+        }
+    }
 }
 
 public struct ServerMemberDTO: Codable, Sendable, Equatable {
