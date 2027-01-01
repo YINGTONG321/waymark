@@ -13,7 +13,7 @@ struct WaymarkApp: App {
                 .environmentObject(appState)
                 .environmentObject(themeStore)
                 .environment(\.selfspaceTheme, themeStore.currentTheme)
-                .preferredColorScheme(themeStore.currentTheme.appearance.colorScheme)
+                .preferredColorScheme(themeStore.appearanceOverride.colorScheme)
                 .onChange(of: scenePhase) { _, newPhase in
                     appState.handleScenePhase(newPhase)
                 }

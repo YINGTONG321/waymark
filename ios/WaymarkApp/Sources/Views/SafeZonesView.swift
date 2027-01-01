@@ -9,14 +9,14 @@ struct SafeZonesView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
 
-    @State private var showAddZone = false
+    @State private var addTargetShared: Bool?
 
     var body: some View {
         let palette = theme.palette(for: colorScheme)
+        let linkColor = Color(hex: colorScheme == .dark ? palette.accent : palette.accentSecondary)
 
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 24) {
-                // Stitch custom navigation row: "< Map" on left, "+ Add" primary pill on right
                 HStack {
                     Button {
                         dismiss()
@@ -27,27 +27,10 @@ struct SafeZonesView: View {
                             Text("Map")
                                 .font(.system(size: 15, weight: .semibold))
                         }
-                        .foregroundStyle(Color(hex: palette.accentSecondary))
+                        .foregroundStyle(linkColor)
                     }
                     .buttonStyle(.plain)
-
                     Spacer()
-
-                    Button {
-                        showAddZone = true
-                    } label: {
-                        HStack(spacing: 4) {
-                            Image(systemName: "plus")
-                                .font(.system(size: 13, weight: .bold))
-                            Text("Add")
-                                .font(.system(size: 13, weight: .semibold))
-                        }
-                        .foregroundStyle(Color(hex: palette.onAccent))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
-                        .background(Color(hex: palette.accent), in: Capsule())
-                    }
-                    .buttonStyle(.plain)
                 }
 
                 // Standalone large title (no subtitle)
@@ -63,48 +46,59 @@ struct SafeZonesView: View {
                         .padding(.horizontal, 4)
 
                     VStack(spacing: 0) {
-                        if appState.sharedPlaces.isEmpty {
-                            HStack {
-                                Text("None")
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(Color(hex: palette.textSecondary))
+                        ForEach(Array(appState.sharedPlaces.enumerated()), id: \.element.id) { index, place in
+                            let icon = SafeZoneIcon.resolve(place.payload.icon, isShared: true)
+                            HStack(spacing: 12) {
+                                Image(systemName: icon.symbolName)
+                                    .font(.system(size: 17))
+                                    .foregroundStyle(Color(hex: palette.accent))
+                                    .frame(width: 24)
+                                Text(place.payload.name)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.textPrimary))
                                 Spacer()
+                                Text("\(Int(place.payload.radius)) m")
+                                    .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                    .foregroundStyle(Color(hex: palette.textSecondary))
+                                if appState.myRole.isAdmin {
+                                    Menu {
+                                        Button("Delete", role: .destructive) {
+                                            Task { try? await appState.deleteSharedPlace(place.id) }
+                                        }
+                                    } label: {
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(Color(hex: palette.textSecondary))
+                                    }
+                                }
                             }
                             .padding(16)
-                        } else {
-                            ForEach(Array(appState.sharedPlaces.enumerated()), id: \.element.id) { index, place in
+
+                            if index < appState.sharedPlaces.count - 1 || appState.myRole.isAdmin {
+                                Divider()
+                                    .overlay(Color(hex: palette.divider).opacity(0.35))
+                                    .padding(.leading, 52)
+                            }
+                        }
+
+                        if appState.myRole.isAdmin {
+                            Button {
+                                addTargetShared = true
+                            } label: {
                                 HStack(spacing: 12) {
-                                    Image(systemName: "house.fill")
-                                        .font(.system(size: 17))
+                                    Image(systemName: "plus.circle.fill")
+                                        .font(.system(size: 18))
                                         .foregroundStyle(Color(hex: palette.accent))
                                         .frame(width: 24)
-                                    Text(place.payload.name)
+                                    Text("Add")
                                         .font(.system(size: 15, weight: .semibold))
                                         .foregroundStyle(Color(hex: palette.textPrimary))
                                     Spacer()
-                                    Text("\(Int(place.payload.radius)) m")
-                                        .font(.system(size: 13, weight: .medium).monospacedDigit())
-                                        .foregroundStyle(Color(hex: palette.textSecondary))
-                                    if appState.myRole.isAdmin {
-                                        Menu {
-                                            Button("Delete", role: .destructive) {
-                                                Task { try? await appState.deleteSharedPlace(place.id) }
-                                            }
-                                        } label: {
-                                            Image(systemName: "chevron.right")
-                                                .font(.system(size: 13, weight: .semibold))
-                                                .foregroundStyle(Color(hex: palette.textSecondary))
-                                        }
-                                    }
                                 }
                                 .padding(16)
-
-                                if index < appState.sharedPlaces.count - 1 {
-                                    Divider()
-                                        .overlay(Color(hex: palette.divider).opacity(0.35))
-                                        .padding(.leading, 52)
-                                }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                     .background(
@@ -121,47 +115,54 @@ struct SafeZonesView: View {
                         .padding(.horizontal, 4)
 
                     VStack(spacing: 0) {
-                        if appState.personalZones.isEmpty {
-                            HStack {
-                                Text("None")
-                                    .font(.system(size: 15))
+                        ForEach(Array(appState.personalZones.enumerated()), id: \.element.id) { index, zone in
+                            let icon = SafeZoneIcon.resolve(zone.icon, isShared: false)
+                            HStack(spacing: 12) {
+                                Image(systemName: icon.symbolName)
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(linkColor)
+                                    .frame(width: 24)
+                                Text(zone.name)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.textPrimary))
+                                Spacer()
+                                Text("\(Int(zone.radius)) m")
+                                    .font(.system(size: 13, weight: .medium).monospacedDigit())
                                     .foregroundStyle(Color(hex: palette.textSecondary))
+                                Menu {
+                                    Button("Delete", role: .destructive) {
+                                        appState.deletePersonalSafeZone(zone.id)
+                                    }
+                                } label: {
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
+                                }
+                            }
+                            .padding(16)
+
+                            Divider()
+                                .overlay(Color(hex: palette.divider).opacity(0.35))
+                                .padding(.leading, 52)
+                        }
+
+                        Button {
+                            addTargetShared = false
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: "plus.circle.fill")
+                                    .font(.system(size: 18))
+                                    .foregroundStyle(Color(hex: palette.accent))
+                                    .frame(width: 24)
+                                Text("Add")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.textPrimary))
                                 Spacer()
                             }
                             .padding(16)
-                        } else {
-                            ForEach(Array(appState.personalZones.enumerated()), id: \.element.id) { index, zone in
-                                HStack(spacing: 12) {
-                                    Image(systemName: "briefcase.fill")
-                                        .font(.system(size: 16))
-                                        .foregroundStyle(Color(hex: palette.accentSecondary))
-                                        .frame(width: 24)
-                                    Text(zone.name)
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.textPrimary))
-                                    Spacer()
-                                    Text("\(Int(zone.radius)) m")
-                                        .font(.system(size: 13, weight: .medium).monospacedDigit())
-                                        .foregroundStyle(Color(hex: palette.textSecondary))
-                                    Menu {
-                                        Button("Delete", role: .destructive) {
-                                            appState.deletePersonalSafeZone(zone.id)
-                                        }
-                                    } label: {
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(Color(hex: palette.textSecondary))
-                                    }
-                                }
-                                .padding(16)
-
-                                if index < appState.personalZones.count - 1 {
-                                    Divider()
-                                        .overlay(Color(hex: palette.divider).opacity(0.35))
-                                        .padding(.leading, 52)
-                                }
-                            }
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                     .background(
                         RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
@@ -170,12 +171,18 @@ struct SafeZonesView: View {
                 }
             }
             .padding(.horizontal, theme.density.horizontalPadding)
-            .padding(.top, 16)
+            .padding(.top, 20)
             .padding(.bottom, 32)
         }
         .background(Color(hex: palette.background).ignoresSafeArea())
-        .sheet(isPresented: $showAddZone) {
-            AddSafeZoneSheet()
+        .sheet(isPresented: Binding(
+            get: { addTargetShared != nil },
+            set: { if !$0 { addTargetShared = nil } }
+        )) {
+            if let initialShared = addTargetShared {
+                AddSafeZoneSheet(initialShared: initialShared)
+                    .presentationDragIndicator(.visible)
+            }
         }
     }
 }
@@ -187,32 +194,39 @@ private struct AddSafeZoneSheet: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var name = ""
-    @State private var isShared = false
+    @State private var isShared: Bool
+    @State private var selectedIcon: SafeZoneIcon
     @State private var radius: Double = 150
     @State private var selectedCoordinate = CLLocationCoordinate2D(latitude: 51.5074, longitude: -0.1278)
     @State private var camera: MapCameraPosition = .userLocation(fallback: .automatic)
     @State private var waitingForCurrentLocation = false
 
+    init(initialShared: Bool) {
+        _isShared = State(initialValue: initialShared)
+        _selectedIcon = State(initialValue: initialShared ? .home : .work)
+    }
+
     var body: some View {
         let palette = theme.palette(for: colorScheme)
+        let linkColor = Color(hex: colorScheme == .dark ? palette.accent : palette.accentSecondary)
 
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
                 HStack {
                     Button("Cancel") { dismiss() }
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(Color(hex: palette.accentSecondary))
+                        .foregroundStyle(linkColor)
                     Spacer()
                     Button {
                         saveZone()
                     } label: {
                         Text("Save")
                             .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(Color(hex: palette.onAccent))
+                            .foregroundStyle(.white)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 8)
                             .background(
-                                Color(hex: palette.accent).opacity(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.45 : 1),
+                                Color(hex: palette.accent).opacity(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.55 : 1),
                                 in: Capsule()
                             )
                     }
@@ -223,6 +237,32 @@ private struct AddSafeZoneSheet: View {
                 Text("New Safe Zone")
                     .font(.system(size: 28, weight: .bold))
                     .foregroundStyle(Color(hex: palette.textPrimary))
+
+                // Icon selector (Home, School, Work, Bus Stop)
+                HStack(spacing: 10) {
+                    ForEach(SafeZoneIcon.allCases) { icon in
+                        let selected = selectedIcon == icon
+                        Button {
+                            selectedIcon = icon
+                        } label: {
+                            VStack(spacing: 6) {
+                                Image(systemName: icon.symbolName)
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(selected ? .white : Color(hex: palette.textPrimary))
+                                Text(icon.title)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(selected ? .white : Color(hex: palette.textSecondary))
+                            }
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 12)
+                            .background(
+                                selected ? Color(hex: palette.accent) : Color(hex: palette.surface),
+                                in: RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                            )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
 
                 VStack(spacing: 0) {
                     TextField("Name", text: $name)
@@ -272,7 +312,7 @@ private struct AddSafeZoneSheet: View {
                                 .foregroundStyle(Color(hex: palette.accent))
                             Text("Use Current Location")
                                 .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Color(hex: palette.accentSecondary))
+                                .foregroundStyle(Color(hex: palette.textPrimary))
                             Spacer()
                             if waitingForCurrentLocation {
                                 ProgressView()
@@ -293,12 +333,12 @@ private struct AddSafeZoneSheet: View {
                         MapCircle(center: selectedCoordinate, radius: radius)
                             .foregroundStyle(Color(hex: palette.accent).opacity(0.18))
                             .stroke(Color(hex: palette.accent), lineWidth: 2)
-                        Marker(name.isEmpty ? "Zone" : name, coordinate: selectedCoordinate)
-                            .tint(Color(hex: palette.accentSecondary))
+                        Marker(name.isEmpty ? selectedIcon.title : name, systemImage: selectedIcon.symbolName, coordinate: selectedCoordinate)
+                            .tint(Color(hex: palette.accent))
                     }
                     .mapStyle(.standard(elevation: .flat, emphasis: .muted))
                     .mapControls { }
-                    .frame(height: 290)
+                    .frame(height: 280)
                     .clipShape(RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous))
                     .onTapGesture { point in
                         if let coord = proxy.convert(point, from: .local) {
@@ -308,7 +348,7 @@ private struct AddSafeZoneSheet: View {
                 }
             }
             .padding(.horizontal, theme.density.horizontalPadding)
-            .padding(.top, 16)
+            .padding(.top, 20)
             .padding(.bottom, 32)
         }
         .background(Color(hex: palette.background).ignoresSafeArea())
@@ -334,7 +374,8 @@ private struct AddSafeZoneSheet: View {
                     name: trimmed,
                     lat: selectedCoordinate.latitude,
                     lon: selectedCoordinate.longitude,
-                    radius: radius
+                    radius: radius,
+                    icon: selectedIcon.rawValue
                 )
                 dismiss()
             }
@@ -343,7 +384,8 @@ private struct AddSafeZoneSheet: View {
                 name: trimmed,
                 lat: selectedCoordinate.latitude,
                 lon: selectedCoordinate.longitude,
-                radius: radius
+                radius: radius,
+                icon: selectedIcon.rawValue
             )
             dismiss()
         }

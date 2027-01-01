@@ -110,13 +110,15 @@ public struct SharedPlacePayload: Codable, Sendable, Equatable {
     public let lat: Double
     public let lon: Double
     public let radius: Double
+    public let icon: String?
 
-    public init(v: Int = 1, name: String, lat: Double, lon: Double, radius: Double) {
+    public init(v: Int = 1, name: String, lat: Double, lon: Double, radius: Double, icon: String? = nil) {
         self.v = v
         self.name = name
         self.lat = lat
         self.lon = lon
         self.radius = max(SafeZoneRules.minimumRadiusMeters, radius)
+        self.icon = icon
     }
 }
 
@@ -127,13 +129,49 @@ public struct PersonalSafeZone: Codable, Identifiable, Sendable, Equatable {
     public var lat: Double
     public var lon: Double
     public var radius: Double
+    public var icon: String?
 
-    public init(id: String = UUID().uuidString.lowercased(), name: String, lat: Double, lon: Double, radius: Double) {
+    public init(id: String = UUID().uuidString.lowercased(), name: String, lat: Double, lon: Double, radius: Double, icon: String? = nil) {
         self.id = id
         self.name = name
         self.lat = lat
         self.lon = lon
         self.radius = max(SafeZoneRules.minimumRadiusMeters, radius)
+        self.icon = icon
+    }
+}
+
+public enum SafeZoneIcon: String, CaseIterable, Identifiable, Codable, Sendable {
+    case home
+    case school
+    case work
+    case bus
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .home: return "Home"
+        case .school: return "School"
+        case .work: return "Work"
+        case .bus: return "Bus Stop"
+        }
+    }
+
+    public var symbolName: String {
+        switch self {
+        case .home: return "house.fill"
+        case .school: return "graduationcap.fill"
+        case .work: return "briefcase.fill"
+        case .bus: return "bus.fill"
+        }
+    }
+
+    public static func resolve(_ raw: String?, isShared: Bool) -> SafeZoneIcon {
+        if let raw, let matched = SafeZoneIcon(rawValue: raw) {
+            return matched
+        }
+        return isShared ? .home : .work
     }
 }
 

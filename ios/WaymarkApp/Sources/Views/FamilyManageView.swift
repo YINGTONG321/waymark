@@ -11,6 +11,7 @@ struct FamilyManageView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.dismiss) private var dismiss
 
+    @Namespace private var appearanceNamespace
     @State private var inviteQRString: String?
     @State private var isGeneratingInvite = false
     @State private var showThemeImporter = false
@@ -19,10 +20,11 @@ struct FamilyManageView: View {
 
     var body: some View {
         let palette = theme.palette(for: colorScheme)
+        let linkColor = Color(hex: colorScheme == .dark ? palette.accent : palette.accentSecondary)
+        let isDefaultTheme = themeStore.currentTheme.id == SelfspaceTheme.defaultPrussian.id
 
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 24) {
-                // Stitch custom navigation row: "< Map"
                 HStack {
                     Button {
                         dismiss()
@@ -33,7 +35,7 @@ struct FamilyManageView: View {
                             Text("Map")
                                 .font(.system(size: 15, weight: .semibold))
                         }
-                        .foregroundStyle(Color(hex: palette.accentSecondary))
+                        .foregroundStyle(linkColor)
                     }
                     .buttonStyle(.plain)
                     Spacer()
@@ -44,7 +46,7 @@ struct FamilyManageView: View {
                     .font(.system(size: 28, weight: .bold))
                     .foregroundStyle(Color(hex: palette.textPrimary))
 
-                // Members + Invite Member inside one flat grouped card (matches WaymarkFamily.html)
+                // Members + Invite Member
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Members")
                         .font(.system(size: 13, weight: .semibold))
@@ -60,7 +62,7 @@ struct FamilyManageView: View {
                                     .overlay(
                                         Text(String(member.profile.displayName.prefix(1)).uppercased())
                                             .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(Color(hex: palette.onAccent))
+                                            .foregroundStyle(.white)
                                     )
 
                                 Text(member.profile.displayName)
@@ -120,14 +122,14 @@ struct FamilyManageView: View {
                                 HStack(spacing: 12) {
                                     Image(systemName: "person.badge.plus")
                                         .font(.system(size: 17, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.accentSecondary))
+                                        .foregroundStyle(Color(hex: palette.accent))
                                         .frame(width: 36)
                                     if isGeneratingInvite {
                                         ProgressView()
                                     } else {
                                         Text("Invite Member")
                                             .font(.system(size: 15, weight: .semibold))
-                                            .foregroundStyle(Color(hex: palette.accentSecondary))
+                                            .foregroundStyle(Color(hex: palette.textPrimary))
                                     }
                                     Spacer()
                                 }
@@ -143,7 +145,7 @@ struct FamilyManageView: View {
                     )
                 }
 
-                // History Retention & Theme
+                // History Retention
                 VStack(spacing: 0) {
                     HStack {
                         Text("History Retention")
@@ -174,55 +176,106 @@ struct FamilyManageView: View {
                         }
                     }
                     .padding(16)
+                }
+                .background(
+                    RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                        .fill(Color(hex: palette.surface))
+                )
 
-                    Divider()
-                        .overlay(Color(hex: palette.divider).opacity(0.35))
-                        .padding(.leading, 16)
+                // Appearance (Light / Dark / System) + Themes (Default vs Import)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Appearance")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(hex: palette.textSecondary))
+                        .padding(.horizontal, 4)
 
-                    Button {
-                        showThemeImporter = true
-                    } label: {
-                        HStack {
-                            Text("Theme")
-                                .font(.system(size: 15, weight: .semibold))
-                                .foregroundStyle(Color(hex: palette.textPrimary))
-                            Spacer()
-                            Text(themeStore.currentTheme.name)
-                                .font(.system(size: 13, weight: .medium))
-                                .foregroundStyle(Color(hex: palette.textSecondary))
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(Color(hex: palette.textSecondary))
+                    // Sliding System / Light / Dark switcher
+                    HStack(spacing: 4) {
+                        ForEach(SelfspaceAppearance.allCases, id: \.self) { mode in
+                            let selected = themeStore.appearanceOverride == mode
+                            Button {
+                                withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+                                    themeStore.setAppearance(mode)
+                                }
+                            } label: {
+                                Text(mode.rawValue.capitalized)
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(selected ? .white : Color(hex: palette.textSecondary))
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 9)
+                                    .background {
+                                        if selected {
+                                            RoundedRectangle(cornerRadius: theme.cornerRadius.card - 4, style: .continuous)
+                                                .fill(Color(hex: palette.accent))
+                                                .matchedGeometryEffect(id: "appearancePill", in: appearanceNamespace)
+                                        }
+                                    }
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
                         }
-                        .padding(16)
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .padding(4)
+                    .background(
+                        RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                            .fill(Color(hex: palette.surface))
+                    )
 
-                    if themeStore.currentTheme.id != SelfspaceTheme.defaultPrussian.id {
+                    // Default theme + separate Import Theme row
+                    VStack(spacing: 0) {
+                        Button {
+                            themeStore.resetToDefault()
+                        } label: {
+                            HStack {
+                                Text("Default")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.textPrimary))
+                                Spacer()
+                                if isDefaultTheme {
+                                    Image(systemName: "checkmark")
+                                        .font(.system(size: 14, weight: .bold))
+                                        .foregroundStyle(Color(hex: palette.accent))
+                                }
+                            }
+                            .padding(16)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+
                         Divider()
                             .overlay(Color(hex: palette.divider).opacity(0.35))
                             .padding(.leading, 16)
 
                         Button {
-                            themeStore.resetToDefault()
+                            showThemeImporter = true
                         } label: {
-                            HStack {
-                                Text("Reset Theme to Default")
-                                    .font(.system(size: 15, weight: .medium))
-                                    .foregroundStyle(Color(hex: palette.accentSecondary))
+                            HStack(spacing: 10) {
+                                Image(systemName: "square.and.arrow.down")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.accent))
+                                Text("Import Theme")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.textPrimary))
                                 Spacer()
+                                if !isDefaultTheme {
+                                    Text(themeStore.currentTheme.name)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
+                                }
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.textSecondary))
                             }
                             .padding(16)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
+                    .background(
+                        RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                            .fill(Color(hex: palette.surface))
+                    )
                 }
-                .background(
-                    RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
-                        .fill(Color(hex: palette.surface))
-                )
 
                 if let errorText {
                     Text(errorText)
@@ -231,7 +284,7 @@ struct FamilyManageView: View {
                         .padding(.horizontal, 4)
                 }
 
-                // Sign Out isolated at the bottom with a mandatory confirmation alert
+                // Sign Out isolated at the bottom with mandatory confirmation alert
                 Button {
                     showSignOutConfirm = true
                 } label: {
@@ -249,7 +302,7 @@ struct FamilyManageView: View {
                 .padding(.top, 28)
             }
             .padding(.horizontal, theme.density.horizontalPadding)
-            .padding(.top, 16)
+            .padding(.top, 20)
             .padding(.bottom, 32)
         }
         .background(Color(hex: palette.background).ignoresSafeArea())

@@ -145,11 +145,13 @@ struct FamilyMapView: View {
                 onOpenFamilyScreen: { showFamilyScreen = true }
             )
         }
-        .fullScreenCover(isPresented: $showSafeZones) {
+        .sheet(isPresented: $showSafeZones) {
             SafeZonesView()
+                .presentationDragIndicator(.visible)
         }
-        .fullScreenCover(isPresented: $showFamilyScreen) {
+        .sheet(isPresented: $showFamilyScreen) {
             FamilyManageView()
+                .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: Binding(
             get: { appState.pendingRecoveryKeyToSave != nil },
@@ -274,7 +276,6 @@ private struct PeekableFamilySheet: View {
 
     @State private var inviteQRString: String?
     @State private var isGeneratingInvite = false
-    @State private var showThemeImporter = false
     @State private var errorText: String?
 
     var body: some View {
@@ -363,14 +364,14 @@ private struct PeekableFamilySheet: View {
                                 HStack(spacing: 12) {
                                     Image(systemName: "person.badge.plus")
                                         .font(.system(size: 17, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.accentSecondary))
+                                        .foregroundStyle(Color(hex: palette.accent))
                                         .frame(width: 40)
                                     if isGeneratingInvite {
                                         ProgressView()
                                     } else {
                                         Text("Invite Member")
                                             .font(.system(size: 15, weight: .semibold))
-                                            .foregroundStyle(Color(hex: palette.accentSecondary))
+                                            .foregroundStyle(Color(hex: palette.textPrimary))
                                     }
                                     Spacer()
                                 }
@@ -386,7 +387,7 @@ private struct PeekableFamilySheet: View {
                             .fill(Color(hex: palette.surfaceSecondary))
                     )
 
-                    // Expanded Family controls right inside the pull-up sheet
+                    // Expanded Family controls right inside the pull-up sheet (Theme lives exclusively in Family Settings)
                     if isExpanded {
                         VStack(spacing: 0) {
                             HStack {
@@ -419,51 +420,6 @@ private struct PeekableFamilySheet: View {
                             }
                             .padding(.horizontal, 16)
                             .padding(.vertical, 15)
-
-                            Divider()
-                                .overlay(Color(hex: palette.divider).opacity(0.35))
-                                .padding(.leading, 16)
-
-                            Button {
-                                showThemeImporter = true
-                            } label: {
-                                HStack {
-                                    Text("Theme")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.textPrimary))
-                                    Spacer()
-                                    Text(themeStore.currentTheme.name)
-                                        .font(.system(size: 13, weight: .medium))
-                                        .foregroundStyle(Color(hex: palette.textSecondary))
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 12, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.textSecondary))
-                                }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 15)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-
-                            if themeStore.currentTheme.id != SelfspaceTheme.defaultPrussian.id {
-                                Divider()
-                                    .overlay(Color(hex: palette.divider).opacity(0.35))
-                                    .padding(.leading, 16)
-                                Button {
-                                    themeStore.resetToDefault()
-                                } label: {
-                                    HStack {
-                                        Text("Reset Theme to Default")
-                                            .font(.system(size: 15, weight: .medium))
-                                            .foregroundStyle(Color(hex: palette.accentSecondary))
-                                        Spacer()
-                                    }
-                                    .padding(.horizontal, 16)
-                                    .padding(.vertical, 15)
-                                    .contentShape(Rectangle())
-                                }
-                                .buttonStyle(.plain)
-                            }
                         }
                         .background(
                             RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
@@ -483,7 +439,7 @@ private struct PeekableFamilySheet: View {
                 .padding(.bottom, 22)
             }
             .scrollDisabled(!isExpanded)
-            .frame(maxHeight: isExpanded ? 520 : 210)
+            .frame(maxHeight: isExpanded ? 500 : 210)
         }
         .background(
             SelfspaceSurfaceBackground(
@@ -492,14 +448,15 @@ private struct PeekableFamilySheet: View {
                 cornerRadius: sheetRadius,
                 useSecondary: false
             )
+            // Extend sheet background well below the bottom edge so swiping up never exposes the map underneath.
+            .padding(.bottom, -240)
             .ignoresSafeArea(edges: .bottom)
         )
         .shadow(color: .black.opacity(0.14), radius: 20, y: -4)
         .offset(y: max(-40, min(60, dragTranslation * 0.35)))
         .simultaneousGesture(
-            DragGesture(minimumDistance: 12)
+            DragGesture(minimumDistance: 10)
                 .onChanged { value in
-                    // Only track predominantly vertical swipes anywhere on the sheet.
                     guard abs(value.translation.height) > abs(value.translation.width) else { return }
                     dragTranslation = value.translation.height
                 }
@@ -509,28 +466,15 @@ private struct PeekableFamilySheet: View {
                         return
                     }
                     withAnimation(.spring(response: 0.32, dampingFraction: 0.86)) {
-                        if value.translation.height < -32 || value.predictedEndTranslation.height < -70 {
+                        if value.translation.height < -28 || value.predictedEndTranslation.height < -65 {
                             isExpanded = true
-                        } else if value.translation.height > 36 || value.predictedEndTranslation.height > 80 {
+                        } else if value.translation.height > 28 || value.predictedEndTranslation.height > 65 {
                             isExpanded = false
                         }
                         dragTranslation = 0
                     }
                 }
         )
-        .fileImporter(
-            isPresented: $showThemeImporter,
-            allowedContentTypes: [.json],
-            allowsMultipleSelection: false
-        ) { result in
-            do {
-                guard let url = try result.get().first else { return }
-                try themeStore.importTheme(from: url)
-                errorText = nil
-            } catch {
-                errorText = "Invalid theme file: \(error.localizedDescription)"
-            }
-        }
         .sheet(isPresented: Binding(
             get: { inviteQRString != nil },
             set: { if !$0 { inviteQRString = nil } }

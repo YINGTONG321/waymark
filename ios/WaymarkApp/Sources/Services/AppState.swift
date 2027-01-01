@@ -337,10 +337,10 @@ final class AppState: ObservableObject {
         self.retention = policy
     }
 
-    func addSharedPlace(name: String, lat: Double, lon: Double, radius: Double) async throws {
+    func addSharedPlace(name: String, lat: Double, lon: Double, radius: Double, icon: String? = nil) async throws {
         guard let api, let identity, let fk = familyKey, let stored = session else { return }
         let placeID = UUID().uuidString.lowercased()
-        let payload = SharedPlacePayload(name: name, lat: lat, lon: lon, radius: radius)
+        let payload = SharedPlacePayload(name: name, lat: lat, lon: lon, radius: radius, icon: icon)
         let blob = try PayloadCodec.encrypt(payload, using: fk, kind: .place, subjectID: placeID, epoch: currentEpoch)
         try await api.upsertPlace(placeID: placeID, blob: blob, keyEpoch: currentEpoch, memberID: stored.memberID, identity: identity)
         await syncFamilyState()
@@ -352,9 +352,9 @@ final class AppState: ObservableObject {
         await syncFamilyState()
     }
 
-    func addPersonalSafeZone(name: String, lat: Double, lon: Double, radius: Double) {
+    func addPersonalSafeZone(name: String, lat: Double, lon: Double, radius: Double, icon: String? = nil) {
         guard personalZones.count < SafeZoneRules.maxPersonalZones else { return }
-        personalZones.append(PersonalSafeZone(name: name, lat: lat, lon: lon, radius: radius))
+        personalZones.append(PersonalSafeZone(name: name, lat: lat, lon: lon, radius: radius, icon: icon))
         keychain.savePersonalZones(personalZones)
         locationEngine.updateSafeZones(allMonitoredZones)
     }

@@ -211,17 +211,33 @@ public struct SelfspaceTheme: Codable, Sendable, Equatable, Identifiable {
 @MainActor
 public final class SelfspaceThemeStore: ObservableObject {
     @Published public private(set) var currentTheme: SelfspaceTheme
+    @Published public var appearanceOverride: SelfspaceAppearance
 
     private let storageKey = "org.selfspace.theme.json.v1"
+    private let appearanceKey = "org.selfspace.appearance.v1"
 
     public init() {
+        let loadedTheme: SelfspaceTheme
         if let data = UserDefaults.standard.data(forKey: storageKey),
            let decoded = try? JSONDecoder().decode(SelfspaceTheme.self, from: data),
            decoded.schemaVersion == 1 {
-            self.currentTheme = decoded
+            loadedTheme = decoded
         } else {
-            self.currentTheme = .defaultPrussian
+            loadedTheme = .defaultPrussian
         }
+        self.currentTheme = loadedTheme
+
+        if let raw = UserDefaults.standard.string(forKey: appearanceKey),
+           let parsed = SelfspaceAppearance(rawValue: raw) {
+            self.appearanceOverride = parsed
+        } else {
+            self.appearanceOverride = loadedTheme.appearance
+        }
+    }
+
+    public func setAppearance(_ appearance: SelfspaceAppearance) {
+        appearanceOverride = appearance
+        UserDefaults.standard.set(appearance.rawValue, forKey: appearanceKey)
     }
 
     public func importTheme(from url: URL) throws {
