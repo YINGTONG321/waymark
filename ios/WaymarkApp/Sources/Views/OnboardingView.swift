@@ -213,24 +213,24 @@ struct OnboardingView: View {
                         .padding(.horizontal, 4)
                 }
 
-                // Primary action pill
+                // Primary action pill (crisp solid white label always)
                 Button {
                     Task { await submit() }
                 } label: {
                     Group {
                         if isWorking {
                             ProgressView()
-                                .tint(Color(hex: palette.onAccent))
+                                .tint(.white)
                         } else {
                             Text(buttonTitle)
                                 .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(Color(hex: palette.onAccent))
+                                .foregroundStyle(.white)
                         }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 16)
                     .background(
-                        Color(hex: palette.accent).opacity(canSubmit ? 1 : 0.45),
+                        Color(hex: palette.accent).opacity(canSubmit ? 1.0 : 0.72),
                         in: RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
                     )
                 }
@@ -247,6 +247,7 @@ struct OnboardingView: View {
             NavigationStack {
                 QRScannerView { code in
                     uriInput = code
+                    autoSelectMode(for: code)
                     showScanner = false
                 }
                 .ignoresSafeArea()
@@ -255,6 +256,17 @@ struct OnboardingView: View {
                         Button("Cancel") { showScanner = false }
                     }
                 }
+            }
+        }
+    }
+
+    private func autoSelectMode(for uri: String) {
+        let lower = uri.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
+            if lower.hasPrefix("waymark://bootstrap") {
+                mode = .setup
+            } else if lower.hasPrefix("waymark://join") {
+                mode = .join
             }
         }
     }
@@ -276,6 +288,7 @@ struct OnboardingView: View {
         isWorking = true
         defer { isWorking = false }
         let name = displayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        autoSelectMode(for: uriInput)
         do {
             switch mode {
             case .join:

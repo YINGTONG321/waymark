@@ -1,12 +1,22 @@
 import Foundation
 import SelfspaceCrypto
 
-public enum QRCodeURIError: Error, Equatable {
+public enum QRCodeURIError: LocalizedError, Equatable {
     case invalidURI
     case unsupportedScheme
     case insecureServerURL
     case missingParameter(String)
     case invalidEpoch
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidURI: return "Invalid Waymark link."
+        case .unsupportedScheme: return "Wrong QR code type. Use Join for family invites and New Server for setup."
+        case .insecureServerURL: return "Server URL must use https://."
+        case .missingParameter(let name): return "QR code is missing '\(name)'."
+        case .invalidEpoch: return "Invalid key epoch in invite QR code."
+        }
+    }
 }
 
 public struct BootstrapInvite: Sendable, Equatable {
