@@ -7,6 +7,7 @@ struct FamilyMapView: View {
 
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var focusTarget: CameraFocusTarget?
+    @State private var cameraTracker = CameraTracker()
     @State private var showSafeZones = false
     @State private var showFamilySheet = false
 
@@ -39,6 +40,9 @@ struct FamilyMapView: View {
                 .mapControls {
                     MapCompass()
                     MapUserLocationButton()
+                }
+                .onMapCameraChange(frequency: .continuous) { context in
+                    cameraTracker.current = context.camera
                 }
                 .mapCameraKeyframeAnimator(trigger: focusTarget) { initialCamera in
                     let target = focusTarget?.coordinate ?? initialCamera.centerCoordinate
@@ -129,10 +133,25 @@ struct FamilyMapView: View {
 
     private func focus(on member: DecryptedMember) {
         guard let loc = member.location else { return }
-        focusTarget = CameraFocusTarget(
-            coordinate: CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
-        )
+        let target = CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
+
+        // Snap the base camera to the live in-flight position so mid-flight redirects start seamlessly from here.
+        if let live = cameraTracker.current {
+            var tx = Transaction()
+            tx.disablesAnimations = true
+            withTransaction(tx) {
+                cameraPosition = .camera(live)
+            }
+        }
+
+        DispatchQueue.main.async {
+            focusTarget = CameraFocusTarget(coordinate: target)
+        }
     }
+}
+
+private final class CameraTracker {
+    var current: MapCamera?
 }
 
 private struct CameraFocusTarget: Equatable {
