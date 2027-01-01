@@ -19,150 +19,259 @@ struct FamilyManageView: View {
     var body: some View {
         let palette = theme.palette(for: colorScheme)
 
-        NavigationStack {
-            List {
-                if appState.myRole.isAdmin {
-                    Section {
-                        Button {
-                            Task { await generateInvite() }
-                        } label: {
-                            if isGeneratingInvite {
-                                ProgressView()
-                            } else {
-                                Label("Invite Member", systemImage: "qrcode")
-                                    .fontWeight(.medium)
-                            }
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 24) {
+                // Stitch custom navigation row: "< Map"
+                HStack {
+                    Button {
+                        dismiss()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 16, weight: .semibold))
+                            Text("Map")
+                                .font(.system(size: 15, weight: .semibold))
                         }
+                        .foregroundStyle(Color(hex: palette.accentSecondary))
                     }
+                    .buttonStyle(.plain)
+                    Spacer()
                 }
 
-                Section("Members") {
-                    ForEach(Array(appState.members.enumerated()), id: \.element.id) { index, member in
-                        HStack(spacing: 12) {
-                            Circle()
-                                .fill(palette.pinColor(at: index))
-                                .frame(width: 34, height: 34)
-                                .overlay(
-                                    Text(String(member.profile.displayName.prefix(1)).uppercased())
-                                        .font(.caption.weight(.bold))
-                                        .foregroundStyle(Color(hex: palette.onAccent))
-                                )
+                // Standalone large title (no subtitle)
+                Text("Family")
+                    .font(.system(size: 28, weight: .bold))
+                    .foregroundStyle(Color(hex: palette.textPrimary))
 
-                            Text(member.profile.displayName)
-                                .font(.body.weight(.medium))
-                                .foregroundStyle(Color(hex: palette.textPrimary))
+                // Members + Invite Member inside one flat grouped card (matches WaymarkFamily.html)
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("Members")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(Color(hex: palette.textSecondary))
+                        .padding(.horizontal, 4)
 
-                            Spacer()
+                    VStack(spacing: 0) {
+                        ForEach(Array(appState.members.enumerated()), id: \.element.id) { index, member in
+                            HStack(spacing: 12) {
+                                Circle()
+                                    .fill(palette.pinColor(at: index))
+                                    .frame(width: 36, height: 36)
+                                    .overlay(
+                                        Text(String(member.profile.displayName.prefix(1)).uppercased())
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(Color(hex: palette.onAccent))
+                                    )
 
-                            Text(member.role.displayTitle)
-                                .font(.subheadline)
-                                .foregroundStyle(Color(hex: palette.textSecondary))
+                                Text(member.profile.displayName)
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.textPrimary))
 
-                            if appState.myRole == .leader && member.role != .leader {
-                                Menu {
-                                    if member.role == .member {
-                                        Button("Promote to Co-Leader") {
-                                            Task { try? await appState.setMemberRole(memberID: member.id, role: .coLeader) }
+                                Spacer()
+
+                                Text(member.role.displayTitle)
+                                    .font(.system(size: 14))
+                                    .foregroundStyle(Color(hex: palette.textSecondary))
+
+                                if appState.myRole == .leader && member.role != .leader {
+                                    Menu {
+                                        if member.role == .member {
+                                            Button("Promote to Co-Leader") {
+                                                Task { try? await appState.setMemberRole(memberID: member.id, role: .coLeader) }
+                                            }
+                                        } else if member.role == .coLeader {
+                                            Button("Demote to Member") {
+                                                Task { try? await appState.setMemberRole(memberID: member.id, role: .member) }
+                                            }
                                         }
-                                    } else if member.role == .coLeader {
-                                        Button("Demote to Member") {
-                                            Task { try? await appState.setMemberRole(memberID: member.id, role: .member) }
+                                        Button("Remove", role: .destructive) {
+                                            Task { try? await appState.rotateFamilyKey(removingMemberID: member.id) }
                                         }
+                                    } label: {
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(Color(hex: palette.textSecondary))
                                     }
-                                    Button("Remove", role: .destructive) {
-                                        Task { try? await appState.rotateFamilyKey(removingMemberID: member.id) }
+                                } else if appState.myRole == .coLeader && member.role == .member {
+                                    Menu {
+                                        Button("Remove", role: .destructive) {
+                                            Task { try? await appState.rotateFamilyKey(removingMemberID: member.id) }
+                                        }
+                                    } label: {
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 13, weight: .semibold))
+                                            .foregroundStyle(Color(hex: palette.textSecondary))
                                     }
-                                } label: {
-                                    Image(systemName: "ellipsis.circle")
+                                }
+                            }
+                            .padding(16)
+
+                            if index < appState.members.count - 1 || appState.myRole.isAdmin {
+                                Divider()
+                                    .overlay(Color(hex: palette.divider).opacity(0.35))
+                                    .padding(.leading, 64)
+                            }
+                        }
+
+                        if appState.myRole.isAdmin {
+                            Button {
+                                Task { await generateInvite() }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "person.badge.plus")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.accentSecondary))
+                                        .frame(width: 36)
+                                    if isGeneratingInvite {
+                                        ProgressView()
+                                    } else {
+                                        Text("Invite Member")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(Color(hex: palette.accentSecondary))
+                                    }
+                                    Spacer()
+                                }
+                                .padding(16)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .background(
+                        RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                            .fill(Color(hex: palette.surface))
+                    )
+                }
+
+                // History Retention & Theme
+                VStack(spacing: 0) {
+                    HStack {
+                        Text("History Retention")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textPrimary))
+                        Spacer()
+                        if appState.myRole.isAdmin {
+                            Menu {
+                                ForEach(RetentionPolicy.allCases, id: \.self) { policy in
+                                    Button(policy.displayTitle) {
+                                        Task { try? await appState.setRetention(policy) }
+                                    }
+                                }
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Text(appState.retention.displayTitle)
+                                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
                                         .foregroundStyle(Color(hex: palette.textSecondary))
                                 }
-                            } else if appState.myRole == .coLeader && member.role == .member {
-                                Button("Remove", role: .destructive) {
-                                    Task { try? await appState.rotateFamilyKey(removingMemberID: member.id) }
-                                }
-                                .font(.subheadline)
                             }
+                        } else {
+                            Text(appState.retention.displayTitle)
+                                .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                .foregroundStyle(Color(hex: palette.textSecondary))
                         }
-                        .padding(.vertical, 2)
                     }
-                }
+                    .padding(16)
 
-                Section("History Retention") {
-                    if appState.myRole.isAdmin {
-                        Picker("Retention", selection: Binding(
-                            get: { appState.retention },
-                            set: { newValue in
-                                Task { try? await appState.setRetention(newValue) }
-                            }
-                        )) {
-                            ForEach(RetentionPolicy.allCases, id: \.self) { policy in
-                                Text(policy.displayTitle).tag(policy)
-                            }
-                        }
-                    } else {
-                        LabeledContent("Retention", value: appState.retention.displayTitle)
-                    }
-                }
-
-                Section("Appearance") {
-                    LabeledContent("Theme", value: themeStore.currentTheme.name)
+                    Divider()
+                        .overlay(Color(hex: palette.divider).opacity(0.35))
+                        .padding(.leading, 16)
 
                     Button {
                         showThemeImporter = true
                     } label: {
-                        Label("Import Theme", systemImage: "square.and.arrow.down")
+                        HStack {
+                            Text("Theme")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color(hex: palette.textPrimary))
+                            Spacer()
+                            Text(themeStore.currentTheme.name)
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Color(hex: palette.textSecondary))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Color(hex: palette.textSecondary))
+                        }
+                        .padding(16)
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
 
                     if themeStore.currentTheme.id != SelfspaceTheme.defaultPrussian.id {
-                        Button("Reset to Default") {
+                        Divider()
+                            .overlay(Color(hex: palette.divider).opacity(0.35))
+                            .padding(.leading, 16)
+
+                        Button {
                             themeStore.resetToDefault()
+                        } label: {
+                            HStack {
+                                Text("Reset Theme to Default")
+                                    .font(.system(size: 15, weight: .medium))
+                                    .foregroundStyle(Color(hex: palette.accentSecondary))
+                                Spacer()
+                            }
+                            .padding(16)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
                     }
                 }
+                .background(
+                    RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                        .fill(Color(hex: palette.surface))
+                )
 
                 if let errorText {
-                    Section {
-                        Text(errorText)
-                            .foregroundStyle(Color(hex: palette.danger))
-                            .font(.footnote)
-                    }
+                    Text(errorText)
+                        .font(.footnote)
+                        .foregroundStyle(Color(hex: palette.danger))
+                        .padding(.horizontal, 4)
                 }
 
-                Section {
-                    Button("Sign Out", role: .destructive) {
-                        appState.signOutLocally()
-                        dismiss()
-                    }
+                // Sign Out full-width card button (matches WaymarkFamily.html)
+                Button {
+                    appState.signOutLocally()
+                    dismiss()
+                } label: {
+                    Text("Sign Out")
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color(hex: palette.danger))
+                        .frame(maxWidth: .infinity)
+                        .padding(16)
+                        .background(
+                            RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                                .fill(Color(hex: palette.surface))
+                        )
                 }
+                .buttonStyle(.plain)
+                .padding(.top, 4)
             }
-            .scrollContentBackground(.hidden)
-            .background(Color(hex: palette.background))
-            .navigationTitle("Family")
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
-                }
+            .padding(.horizontal, theme.density.horizontalPadding)
+            .padding(.top, 16)
+            .padding(.bottom, 32)
+        }
+        .background(Color(hex: palette.background).ignoresSafeArea())
+        .fileImporter(
+            isPresented: $showThemeImporter,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false
+        ) { result in
+            do {
+                guard let url = try result.get().first else { return }
+                try themeStore.importTheme(from: url)
+                errorText = nil
+            } catch {
+                errorText = "Invalid theme file: \(error.localizedDescription)"
             }
-            .fileImporter(
-                isPresented: $showThemeImporter,
-                allowedContentTypes: [.json],
-                allowsMultipleSelection: false
-            ) { result in
-                do {
-                    guard let url = try result.get().first else { return }
-                    try themeStore.importTheme(from: url)
-                    errorText = nil
-                } catch {
-                    errorText = "Invalid theme file: \(error.localizedDescription)"
-                }
-            }
-            .sheet(isPresented: Binding(
-                get: { inviteQRString != nil },
-                set: { if !$0 { inviteQRString = nil } }
-            )) {
-                if let qr = inviteQRString {
-                    InviteQRCodeSheet(uri: qr, palette: palette)
-                }
+        }
+        .sheet(isPresented: Binding(
+            get: { inviteQRString != nil },
+            set: { if !$0 { inviteQRString = nil } }
+        )) {
+            if let qr = inviteQRString {
+                InviteQRCodeSheet(uri: qr, palette: palette)
             }
         }
     }
@@ -179,7 +288,7 @@ struct FamilyManageView: View {
     }
 }
 
-private struct InviteQRCodeSheet: View {
+struct InviteQRCodeSheet: View {
     let uri: String
     let palette: SelfspacePalette
     @Environment(\.dismiss) private var dismiss

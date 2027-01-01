@@ -2,47 +2,53 @@ import MapKit
 import QuartzCore
 import SelfspaceUI
 import SwiftUI
+import UniformTypeIdentifiers
 import WaymarkCore
 
 struct FamilyMapView: View {
     @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var themeStore: SelfspaceThemeStore
     @Environment(\.selfspaceTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
 
     @State private var cameraPosition: MapCameraPosition = .automatic
     @State private var glideController = CameraGlideController()
+    @State private var mapHeading: Double = 0
     @State private var showSafeZones = false
-    @State private var showFamilySheet = false
+    @State private var showFamilyScreen = false
     @State private var sheetExpanded = false
-    @State private var dragOffset: CGFloat = 0
+    @State private var dragTranslation: CGFloat = 0
 
     var body: some View {
         let palette = theme.palette(for: colorScheme)
 
         ZStack(alignment: .bottom) {
-            // 60% full-bleed map canvas
+            // Full-bleed map canvas (no stock Apple controls — custom themed controls replace them)
             Map(position: $cameraPosition) {
                 ForEach(appState.allMonitoredZones) { zone in
                     MapCircle(
                         center: CLLocationCoordinate2D(latitude: zone.lat, longitude: zone.lon),
                         radius: zone.radius
                     )
-                    .foregroundStyle(Color(hex: zone.isShared ? palette.accent : palette.accentSecondary).opacity(0.14))
-                    .stroke(Color(hex: zone.isShared ? palette.accent : palette.accentSecondary).opacity(0.65), lineWidth: 1.5)
+                    .foregroundStyle(Color(hex: zone.isShared ? palette.accent : palette.accentSecondary).opacity(0.16))
+                    .stroke(Color(hex: zone.isShared ? palette.accent : palette.accentSecondary).opacity(0.6), lineWidth: 1.5)
                 }
 
                 ForEach(Array(appState.members.enumerated()), id: \.element.id) { index, member in
                     if let loc = member.location {
                         Annotation(
-                            member.profile.displayName,
+                            "",
                             coordinate: CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
                         ) {
-                            MemberPinView(
+                            StitchMemberPinView(
                                 member: member,
                                 location: loc,
                                 pinColor: palette.pinColor(at: index),
                                 palette: palette
                             )
+                            .onTapGesture {
+                                focus(on: member)
+                            }
                             .animation(.easeInOut(duration: 0.7), value: loc.lat)
                             .animation(.easeInOut(duration: 0.7), value: loc.lon)
                         }
@@ -50,83 +56,92 @@ struct FamilyMapView: View {
                 }
             }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted))
-            .mapControls {
-                MapCompass()
-                MapUserLocationButton()
-            }
+            .mapControls { }
             .onMapCameraChange(frequency: .continuous) { context in
                 glideController.currentCamera = context.camera
+                mapHeading = context.camera.heading
             }
             .onDisappear {
                 glideController.stop()
             }
             .ignoresSafeArea()
 
-            // Minimal floating top chrome (Option B)
+            // Top-right custom themed controls (replaces Apple's built-in recenter & compass)
             VStack {
                 HStack {
-                    Button {
-                        showSafeZones = true
-                    } label: {
-                        Label("Safe Zones", systemImage: "house")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color(hex: palette.textPrimary))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                            .background(
-                                SelfspaceSurfaceBackground(
-                                    palette: palette,
-                                    theme: theme,
-                                    cornerRadius: theme.cornerRadius.pill,
-                                    useSecondary: true
-                                )
-                            )
-                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.10), radius: 10, y: 3)
-                    }
-
                     Spacer()
-
-                    Button {
-                        showFamilySheet = true
-                    } label: {
-                        Image(systemName: "person.2")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color(hex: palette.textPrimary))
-                            .frame(width: 40, height: 40)
-                            .background(
-                                SelfspaceSurfaceBackground(
-                                    palette: palette,
-                                    theme: theme,
-                                    cornerRadius: theme.cornerRadius.pill,
-                                    useSecondary: true
+                    VStack(spacing: 10) {
+                        Button {
+                            recenterOnUser()
+                        } label: {
+                            Image(systemName: "location")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(Color(hex: palette.textPrimary))
+                                .frame(width: 40, height: 40)
+                                .background(
+                                    SelfspaceSurfaceBackground(
+                                        palette: palette,
+                                        theme: theme,
+                                        cornerRadius: theme.cornerRadius.pill,
+                                        useSecondary: true
+                                    )
                                 )
-                            )
-                            .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.10), radius: 10, y: 3)
+                                .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 8, y: 2)
+                        }
+                        .accessibilityLabel("Center map")
+
+                        if abs(mapHeading) > 1.0 {
+                            Button {
+                                resetCompassNorth()
+                            } label: {
+                                Image(systemName: "safari")
+                                    .font(.system(size: 17, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.accent))
+                                    .rotationEffect(.degrees(-mapHeading))
+                                    .frame(width: 40, height: 40)
+                                    .background(
+                                        SelfspaceSurfaceBackground(
+                                            palette: palette,
+                                            theme: theme,
+                                            cornerRadius: theme.cornerRadius.pill,
+                                            useSecondary: true
+                                        )
+                                    )
+                                    .shadow(color: .black.opacity(colorScheme == .dark ? 0.35 : 0.12), radius: 8, y: 2)
+                            }
+                            .accessibilityLabel("Reset compass north")
+                            .transition(.scale.combined(with: .opacity))
+                        }
                     }
-                    .accessibilityLabel("Family")
                 }
                 .padding(.horizontal, theme.density.horizontalPadding)
-                .padding(.top, 10)
+                .padding(.top, 12)
 
                 Spacer()
             }
 
-            // Option B: Peekable rounded bottom sheet (no subtitles, no middle dots)
-            BottomFamilySheet(
-                members: appState.members,
+            // Stitch Option B: Peekable & genuinely draggable bottom sheet
+            PeekableFamilySheet(
                 palette: palette,
                 theme: theme,
                 isExpanded: $sheetExpanded,
-                dragOffset: $dragOffset,
+                dragTranslation: $dragTranslation,
                 onSelectMember: { member in
+                    if sheetExpanded {
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            sheetExpanded = false
+                        }
+                    }
                     focus(on: member)
-                }
+                },
+                onOpenSafeZones: { showSafeZones = true },
+                onOpenFamilyScreen: { showFamilyScreen = true }
             )
         }
-        .sheet(isPresented: $showSafeZones) {
+        .fullScreenCover(isPresented: $showSafeZones) {
             SafeZonesView()
         }
-        .sheet(isPresented: $showFamilySheet) {
+        .fullScreenCover(isPresented: $showFamilyScreen) {
             FamilyManageView()
         }
         .sheet(isPresented: Binding(
@@ -148,77 +163,290 @@ struct FamilyMapView: View {
             cameraPosition = .camera(camera)
         }
     }
+
+    private func recenterOnUser() {
+        if let coord = appState.locationEngine.lastCoordinate {
+            glideController.glide(to: coord, targetDistance: 1200) { camera in
+                cameraPosition = .camera(camera)
+            }
+        } else if let me = appState.members.first(where: { $0.id == appState.myMemberID }) {
+            focus(on: me)
+        } else {
+            appState.locationEngine.requestCurrentCoordinate()
+        }
+    }
+
+    private func resetCompassNorth() {
+        guard let cur = glideController.currentCamera else { return }
+        let northCamera = MapCamera(
+            centerCoordinate: cur.centerCoordinate,
+            distance: cur.distance,
+            heading: 0,
+            pitch: cur.pitch
+        )
+        withAnimation(.easeInOut(duration: 0.3)) {
+            cameraPosition = .camera(northCamera)
+        }
+    }
 }
 
-private struct BottomFamilySheet: View {
-    let members: [DecryptedMember]
+/// Stitch Option B bottom sheet: peeked shows members + Safe Zones chip + settings icon;
+/// pulling up smoothly expands into the full Family management section right inside the sheet.
+private struct PeekableFamilySheet: View {
+    @EnvironmentObject private var appState: AppState
+    @EnvironmentObject private var themeStore: SelfspaceThemeStore
+
     let palette: SelfspacePalette
     let theme: SelfspaceTheme
     @Binding var isExpanded: Bool
-    @Binding var dragOffset: CGFloat
+    @Binding var dragTranslation: CGFloat
     let onSelectMember: (DecryptedMember) -> Void
+    let onOpenSafeZones: () -> Void
+    let onOpenFamilyScreen: () -> Void
+
+    @State private var inviteQRString: String?
+    @State private var isGeneratingInvite = false
+    @State private var showThemeImporter = false
+    @State private var errorText: String?
 
     var body: some View {
-        let visibleMembers = isExpanded ? members : Array(members.prefix(3))
         let sheetRadius = theme.cornerRadius.sheet
 
         VStack(spacing: 0) {
-            // Grabber handle
-            Capsule()
-                .fill(Color(hex: palette.textSecondary).opacity(0.35))
-                .frame(width: 36, height: 4)
-                .padding(.top, 10)
-                .padding(.bottom, 12)
-
-            // Standing-alone heading (strictly no subtitle)
-            HStack {
-                Text("Family")
-                    .font(.title3.weight(.bold))
-                    .foregroundStyle(Color(hex: palette.textPrimary))
-                Spacer()
-                if members.count > 3 {
-                    Button {
-                        withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                            isExpanded.toggle()
-                        }
-                    } label: {
-                        Text(isExpanded ? "Less" : "All")
-                            .font(.subheadline.weight(.semibold))
-                            .foregroundStyle(Color(hex: palette.accentSecondary))
-                    }
-                }
-            }
-            .padding(.horizontal, theme.density.horizontalPadding)
-            .padding(.bottom, 12)
-
-            // Flat grouped member list (no nested boxes, no middle dots)
+            // Dedicated drag handle + header area
             VStack(spacing: 0) {
-                ForEach(Array(visibleMembers.enumerated()), id: \.element.id) { index, member in
-                    Button {
-                        onSelectMember(member)
-                    } label: {
-                        MemberRowView(
-                            member: member,
-                            pinColor: palette.pinColor(at: index),
-                            palette: palette,
-                            theme: theme
-                        )
+                Capsule()
+                    .fill(Color(hex: palette.divider))
+                    .frame(width: 36, height: 4)
+                    .padding(.top, 10)
+                    .padding(.bottom, 14)
+
+                HStack(spacing: 10) {
+                    Text("Family")
+                        .font(.system(size: 22, weight: .bold))
+                        .foregroundStyle(Color(hex: palette.textPrimary))
+
+                    Spacer()
+
+                    Button(action: onOpenSafeZones) {
+                        HStack(spacing: 6) {
+                            Image(systemName: "shield.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Color(hex: palette.accent))
+                            Text("Safe Zones")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Color(hex: palette.textPrimary))
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 7)
+                        .background(Color(hex: palette.surfaceSecondary), in: Capsule())
                     }
                     .buttonStyle(.plain)
 
-                    if index < visibleMembers.count - 1 {
-                        Divider()
-                            .overlay(Color(hex: palette.divider).opacity(0.45))
-                            .padding(.leading, 64)
+                    Button(action: onOpenFamilyScreen) {
+                        Image(systemName: "slider.horizontal.3")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textSecondary))
+                            .frame(width: 32, height: 32)
+                            .background(Color(hex: palette.surfaceSecondary), in: Circle())
                     }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Family settings")
+                }
+                .padding(.horizontal, theme.density.horizontalPadding)
+                .padding(.bottom, 16)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture {
+                withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                    isExpanded.toggle()
                 }
             }
-            .background(
-                RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
-                    .fill(Color(hex: palette.surfaceSecondary))
+            .gesture(
+                DragGesture(minimumDistance: 8)
+                    .onChanged { value in
+                        dragTranslation = value.translation.height
+                    }
+                    .onEnded { value in
+                        withAnimation(.spring(response: 0.34, dampingFraction: 0.86)) {
+                            if value.translation.height < -45 || value.predictedEndTranslation.height < -90 {
+                                isExpanded = true
+                            } else if value.translation.height > 45 || value.predictedEndTranslation.height > 90 {
+                                isExpanded = false
+                            }
+                            dragTranslation = 0
+                        }
+                    }
             )
-            .padding(.horizontal, theme.density.horizontalPadding)
-            .padding(.bottom, 14)
+
+            // Scrollable sheet body
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 20) {
+                    // Grouped member card (matches Stitch list-two-line)
+                    VStack(spacing: 0) {
+                        ForEach(Array(appState.members.enumerated()), id: \.element.id) { index, member in
+                            Button {
+                                onSelectMember(member)
+                            } label: {
+                                StitchMemberRowView(
+                                    member: member,
+                                    pinColor: palette.pinColor(at: index),
+                                    palette: palette,
+                                    theme: theme
+                                )
+                            }
+                            .buttonStyle(.plain)
+
+                            if index < appState.members.count - 1 || (isExpanded && appState.myRole.isAdmin) {
+                                Divider()
+                                    .overlay(Color(hex: palette.divider).opacity(0.35))
+                                    .padding(.leading, 68)
+                            }
+                        }
+
+                        if isExpanded && appState.myRole.isAdmin {
+                            Button {
+                                Task { await generateInvite() }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: "person.badge.plus")
+                                        .font(.system(size: 17, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.accentSecondary))
+                                        .frame(width: 40)
+                                    if isGeneratingInvite {
+                                        ProgressView()
+                                    } else {
+                                        Text("Invite Member")
+                                            .font(.system(size: 15, weight: .semibold))
+                                            .foregroundStyle(Color(hex: palette.accentSecondary))
+                                    }
+                                    Spacer()
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 15)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .background(
+                        RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                            .fill(Color(hex: palette.surfaceSecondary))
+                    )
+
+                    // Expanded Family controls right inside the pull-up sheet
+                    if isExpanded {
+                        VStack(spacing: 0) {
+                            HStack {
+                                Text("History Retention")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(Color(hex: palette.textPrimary))
+                                Spacer()
+                                if appState.myRole.isAdmin {
+                                    Menu {
+                                        ForEach(RetentionPolicy.allCases, id: \.self) { policy in
+                                            Button(policy.displayTitle) {
+                                                Task { try? await appState.setRetention(policy) }
+                                            }
+                                        }
+                                    } label: {
+                                        HStack(spacing: 4) {
+                                            Text(appState.retention.displayTitle)
+                                                .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                                .foregroundStyle(Color(hex: palette.textSecondary))
+                                            Image(systemName: "chevron.right")
+                                                .font(.system(size: 12, weight: .semibold))
+                                                .foregroundStyle(Color(hex: palette.textSecondary))
+                                        }
+                                    }
+                                } else {
+                                    Text(appState.retention.displayTitle)
+                                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
+                                }
+                            }
+                            .padding(.horizontal, 16)
+                            .padding(.vertical, 15)
+
+                            Divider()
+                                .overlay(Color(hex: palette.divider).opacity(0.35))
+                                .padding(.leading, 16)
+
+                            Button {
+                                showThemeImporter = true
+                            } label: {
+                                HStack {
+                                    Text("Theme")
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.textPrimary))
+                                    Spacer()
+                                    Text(themeStore.currentTheme.name)
+                                        .font(.system(size: 13, weight: .medium))
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 12, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 15)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+
+                            if themeStore.currentTheme.id != SelfspaceTheme.defaultPrussian.id {
+                                Divider()
+                                    .overlay(Color(hex: palette.divider).opacity(0.35))
+                                    .padding(.leading, 16)
+                                Button {
+                                    themeStore.resetToDefault()
+                                } label: {
+                                    HStack {
+                                        Text("Reset Theme to Default")
+                                            .font(.system(size: 15, weight: .medium))
+                                            .foregroundStyle(Color(hex: palette.accentSecondary))
+                                        Spacer()
+                                    }
+                                    .padding(.horizontal, 16)
+                                    .padding(.vertical, 15)
+                                    .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .background(
+                            RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                                .fill(Color(hex: palette.surfaceSecondary))
+                        )
+
+                        if let errorText {
+                            Text(errorText)
+                                .font(.footnote)
+                                .foregroundStyle(Color(hex: palette.danger))
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 4)
+                        }
+
+                        Button {
+                            appState.signOutLocally()
+                        } label: {
+                            Text("Sign Out")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Color(hex: palette.danger))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 15)
+                                .background(
+                                    RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                                        .fill(Color(hex: palette.surfaceSecondary))
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, theme.density.horizontalPadding)
+                .padding(.bottom, 22)
+            }
+            .scrollDisabled(!isExpanded)
+            .frame(maxHeight: isExpanded ? 520 : 210)
         }
         .background(
             SelfspaceSurfaceBackground(
@@ -229,28 +457,44 @@ private struct BottomFamilySheet: View {
             )
             .ignoresSafeArea(edges: .bottom)
         )
-        .shadow(color: .black.opacity(0.12), radius: 18, y: -4)
-        .offset(y: max(-24, dragOffset))
-        .gesture(
-            DragGesture()
-                .onChanged { value in
-                    dragOffset = value.translation.height * 0.4
-                }
-                .onEnded { value in
-                    withAnimation(.spring(response: 0.32, dampingFraction: 0.85)) {
-                        if value.translation.height < -40 {
-                            isExpanded = true
-                        } else if value.translation.height > 40 {
-                            isExpanded = false
-                        }
-                        dragOffset = 0
-                    }
-                }
-        )
+        .shadow(color: .black.opacity(0.14), radius: 20, y: -4)
+        .offset(y: max(-40, min(60, dragTranslation * 0.35)))
+        .fileImporter(
+            isPresented: $showThemeImporter,
+            allowedContentTypes: [.json],
+            allowsMultipleSelection: false
+        ) { result in
+            do {
+                guard let url = try result.get().first else { return }
+                try themeStore.importTheme(from: url)
+                errorText = nil
+            } catch {
+                errorText = "Invalid theme file: \(error.localizedDescription)"
+            }
+        }
+        .sheet(isPresented: Binding(
+            get: { inviteQRString != nil },
+            set: { if !$0 { inviteQRString = nil } }
+        )) {
+            if let qr = inviteQRString {
+                InviteQRCodeSheet(uri: qr, palette: palette)
+            }
+        }
+    }
+
+    private func generateInvite() async {
+        errorText = nil
+        isGeneratingInvite = true
+        defer { isGeneratingInvite = false }
+        do {
+            inviteQRString = try await appState.createJoinQRString()
+        } catch {
+            errorText = "Could not create invite: \(error.localizedDescription)"
+        }
     }
 }
 
-private struct MemberRowView: View {
+private struct StitchMemberRowView: View {
     let member: DecryptedMember
     let pinColor: Color
     let palette: SelfspacePalette
@@ -260,46 +504,48 @@ private struct MemberRowView: View {
         HStack(spacing: 12) {
             Circle()
                 .fill(pinColor)
-                .frame(width: 38, height: 38)
+                .frame(width: 40, height: 40)
                 .overlay(
                     Text(String(member.profile.displayName.prefix(1)).uppercased())
-                        .font(.subheadline.weight(.bold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Color(hex: palette.onAccent))
                 )
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(member.profile.displayName)
-                    .font(.body.weight(.semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(Color(hex: palette.textPrimary))
 
                 Text(statusLabel)
-                    .font(.footnote)
+                    .font(.system(size: 12, weight: .regular))
                     .foregroundStyle(Color(hex: palette.textSecondary))
             }
 
             Spacer()
 
-            VStack(alignment: .trailing, spacing: 2) {
+            VStack(alignment: .trailing, spacing: 3) {
                 if let bat = member.location?.bat {
                     let chg = member.location?.chg ?? false
-                    HStack(spacing: 4) {
-                        Image(systemName: batterySymbol(level: bat, charging: chg))
-                            .font(.caption)
-                            .foregroundStyle(batteryColor(level: bat, charging: chg, palette: palette))
+                    HStack(spacing: 3) {
+                        if chg {
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(Color(hex: palette.success))
+                        }
                         Text("\(Int((bat * 100).rounded()))%")
-                            .font(.footnote.monospacedDigit().weight(.medium))
-                            .foregroundStyle(Color(hex: palette.textPrimary))
+                            .font(.system(size: 12, weight: .medium).monospacedDigit())
+                            .foregroundStyle(chg ? Color(hex: palette.success) : Color(hex: palette.textPrimary))
                     }
                 }
                 if let updated = member.locationUpdatedAt {
                     Text(relativeAge(since: updated))
-                        .font(.caption2.monospacedDigit())
+                        .font(.system(size: 12, weight: .regular).monospacedDigit())
                         .foregroundStyle(Color(hex: palette.textSecondary))
                 }
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, theme.density.rowVerticalPadding)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 14)
         .contentShape(Rectangle())
     }
 
@@ -318,7 +564,7 @@ private struct MemberRowView: View {
 
     private func relativeAge(since date: Date) -> String {
         let sec = max(0, Int(Date().timeIntervalSince(date)))
-        if sec < 60 { return "Now" }
+        if sec < 60 { return "now" }
         let min = sec / 60
         if min < 60 { return "\(min)m ago" }
         let hr = min / 60
@@ -327,40 +573,47 @@ private struct MemberRowView: View {
     }
 }
 
-private struct MemberPinView: View {
+private struct StitchMemberPinView: View {
     let member: DecryptedMember
     let location: LocationPayload
     let pinColor: Color
     let palette: SelfspacePalette
 
     var body: some View {
-        VStack(spacing: 3) {
-            ZStack {
+        VStack(spacing: 4) {
+            ZStack(alignment: .bottomTrailing) {
                 Circle()
                     .fill(pinColor)
-                    .frame(width: 40, height: 40)
-                    .overlay(Circle().stroke(Color(hex: palette.background), lineWidth: 2.5))
-                    .shadow(color: .black.opacity(0.22), radius: 5, y: 2)
-                Text(String(member.profile.displayName.prefix(1)).uppercased())
-                    .font(.subheadline.weight(.bold))
-                    .foregroundStyle(Color(hex: palette.onAccent))
+                    .frame(width: 44, height: 44)
+                    .overlay(Circle().stroke(Color(hex: palette.background), lineWidth: 2))
+                    .shadow(color: .black.opacity(0.22), radius: 6, y: 2)
+                    .overlay(
+                        Text(String(member.profile.displayName.prefix(1)).uppercased())
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.onAccent))
+                    )
+
+                if location.chg == true {
+                    Circle()
+                        .fill(Color(hex: palette.success))
+                        .frame(width: 20, height: 20)
+                        .overlay(Circle().stroke(Color(hex: palette.background), lineWidth: 1.5))
+                        .overlay(
+                            Image(systemName: "bolt.fill")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Color(hex: palette.onAccent))
+                        )
+                        .offset(x: 3, y: 3)
+                }
             }
 
-            if let bat = location.bat {
-                let chg = location.chg ?? false
-                HStack(spacing: 3) {
-                    Image(systemName: batterySymbol(level: bat, charging: chg))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(batteryColor(level: bat, charging: chg, palette: palette))
-                    Text("\(Int((bat * 100).rounded()))%")
-                        .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                        .foregroundStyle(Color(hex: palette.textPrimary))
-                }
-                .padding(.horizontal, 7)
-                .padding(.vertical, 2)
-                .background(Color(hex: palette.surfaceSecondary).opacity(0.95), in: Capsule())
-                .shadow(color: .black.opacity(0.12), radius: 3, y: 1)
-            }
+            Text(member.profile.displayName)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color(hex: palette.textPrimary))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color(hex: palette.surfaceSecondary).opacity(0.92), in: Capsule())
+                .shadow(color: .black.opacity(0.10), radius: 4, y: 1)
         }
     }
 }
@@ -501,21 +754,4 @@ private struct RecoveryKeySheet: View {
         }
         .interactiveDismissDisabled()
     }
-}
-
-private func batterySymbol(level: Double, charging: Bool) -> String {
-    if charging { return "battery.100.bolt" }
-    switch level {
-    case 0.85...: return "battery.100"
-    case 0.60...: return "battery.75"
-    case 0.35...: return "battery.50"
-    case 0.15...: return "battery.25"
-    default: return "battery.0"
-    }
-}
-
-private func batteryColor(level: Double, charging: Bool, palette: SelfspacePalette) -> Color {
-    if charging { return Color(hex: palette.success) }
-    if level <= 0.20 { return Color(hex: palette.danger) }
-    return Color(hex: palette.textSecondary)
 }
