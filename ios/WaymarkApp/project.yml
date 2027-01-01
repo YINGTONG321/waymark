@@ -1,0 +1,44 @@
+name: Waymark
+options:
+  bundleIdPrefix: org.selfspace
+  deploymentTarget:
+    iOS: "17.0"
+  xcodeVersion: "16.0"
+
+packages:
+  SelfspaceCrypto:
+    path: ../Packages/SelfspaceCrypto
+  WaymarkCore:
+    path: ../Packages/WaymarkCore
+
+targets:
+  Waymark:
+    type: application
+    platform: iOS
+    sources:
+      - path: Sources
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: Waymark
+        CFBundleShortVersionString: "0.1.0"
+        CFBundleVersion: "1"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UIBackgroundModes:
+          - location
+        NSLocationWhenInUseUsageDescription: "Waymark uses your location to show where you are on your private family map and pause tracking inside your Safe Zones."
+        NSLocationAlwaysAndWhenInUseUsageDescription: "Waymark uses hardware geofencing and low-power significant location changes in the background so your family can see you while minimizing battery usage."
+        NSCameraUsageDescription: "Waymark uses the camera to scan your Family Leader's invite QR code."
+        NSMotionUsageDescription: "Waymark uses Apple's low-power motion coprocessor to detect driving and provide accurate road updates only while you're in a vehicle."
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.selfspace.waymark
+        SWIFT_VERSION: "5.10"
+        TARGETED_DEVICE_FAMILY: "1"
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+    dependencies:
+      - package: SelfspaceCrypto
+      - package: WaymarkCore

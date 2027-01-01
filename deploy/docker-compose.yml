@@ -1,0 +1,27 @@
+services:
+  waymark:
+    build:
+      context: ../server
+      dockerfile: Dockerfile
+    container_name: waymark
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      # Set this to the HTTPS URL your family's iPhones will connect to
+      # (Cloudflare Tunnel, Tailscale Funnel, Caddy/Traefik, or Tailscale MagicDNS).
+      WAYMARK_PUBLIC_URL: "https://waymark.example.com"
+      # Set to true when running behind Cloudflare Tunnel / Caddy / Traefik / Nginx
+      # so per-IP rate limiting reads CF-Connecting-IP / X-Forwarded-For.
+      WAYMARK_TRUST_PROXY: "true"
+      WAYMARK_DB_PATH: "/data/waymark.db"
+    volumes:
+      - waymark_data:/data
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+volumes:
+  waymark_data:

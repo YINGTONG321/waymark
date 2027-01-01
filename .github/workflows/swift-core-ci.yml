@@ -1,0 +1,18 @@
+name: Swift Core CI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  swift-tests:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test SelfspaceCrypto
+        working-directory: ios/Packages/SelfspaceCrypto
+        run: swift test
+
+      - name: Test WaymarkCore
+        working-directory: ios/Packages/WaymarkCore
+        run: swift test

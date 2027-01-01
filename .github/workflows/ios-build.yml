@@ -1,0 +1,46 @@
+name: iOS Build (.ipa)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-unsigned-ipa:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: ios/WaymarkApp
+        run: xcodegen generate
+
+      - name: Build Unsigned iOS App
+        working-directory: ios/WaymarkApp
+        run: |
+          xcodebuild \
+            -project Waymark.xcodeproj \
+            -scheme Waymark \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            build
+
+      - name: Package Unsigned Waymark.ipa
+        working-directory: ios/WaymarkApp
+        run: |
+          mkdir -p build/Payload
+          cp -R build/DerivedData/Build/Products/Release-iphoneos/Waymark.app build/Payload/Waymark.app
+          cd build
+          zip -r Waymark.ipa Payload
+
+      - name: Upload Unsigned IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Waymark-unsigned-ipa
+          path: ios/WaymarkApp/build/Waymark.ipa
+          retention-days: 30

@@ -1,0 +1,42 @@
+name: Server CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "server/**"
+      - "deploy/**"
+      - ".github/workflows/server-ci.yml"
+  pull_request:
+    paths:
+      - "server/**"
+      - "deploy/**"
+  workflow_dispatch:
+
+jobs:
+  test-and-build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23"
+
+      - name: Tidy & Vet
+        run: |
+          go mod tidy
+          go vet ./...
+
+      - name: Run Unit & End-to-End Tests
+        run: go test -race -v ./...
+
+      - name: Build Static Linux Binary
+        run: CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o waymarkd ./cmd/waymarkd
+
+      - name: Verify Docker Build
+        working-directory: .
+        run: docker build -t waymark-server:ci ./server

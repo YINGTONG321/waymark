@@ -1,0 +1,29 @@
+# macOS & Xcode
+.DS_Store
+*.xcodeproj
+*.xcworkspace
+!*.xcworkspace/contents.xcworkspacedata
+DerivedData/
+build/
+*.ipa
+*.dSYM.zip
+*.dSYM
+.swiftpm/
+.build/
+.bsp/
+ios/Packages/*/.build/
+ios/WaymarkApp/xtool/
+
+# Go & SQLite
+server/waymarkd
+server/bin/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite*
+
+# Environment & secrets
+.env
+.env.local
+*.pem
+*.key
