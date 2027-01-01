@@ -48,7 +48,7 @@ struct SafeZonesView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(appState.sharedPlaces.enumerated()), id: \.element.id) { index, place in
                             let icon = SafeZoneIcon.resolve(place.payload.icon, isShared: true)
-                            HStack(spacing: 12) {
+                            let rowContent = HStack(spacing: 12) {
                                 Image(systemName: icon.symbolName)
                                     .font(.system(size: 17))
                                     .foregroundStyle(Color(hex: palette.accent))
@@ -61,18 +61,26 @@ struct SafeZonesView: View {
                                     .font(.system(size: 13, weight: .medium).monospacedDigit())
                                     .foregroundStyle(Color(hex: palette.textSecondary))
                                 if appState.myRole.isAdmin {
-                                    Menu {
-                                        Button("Delete", role: .destructive) {
-                                            Task { try? await appState.deleteSharedPlace(place.id) }
-                                        }
-                                    } label: {
-                                        Image(systemName: "chevron.right")
-                                            .font(.system(size: 13, weight: .semibold))
-                                            .foregroundStyle(Color(hex: palette.textSecondary))
-                                    }
+                                    Image(systemName: "chevron.right")
+                                        .font(.system(size: 13, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
                                 }
                             }
                             .padding(16)
+                            .contentShape(Rectangle())
+
+                            if appState.myRole.isAdmin {
+                                Menu {
+                                    Button("Delete", role: .destructive) {
+                                        Task { try? await appState.deleteSharedPlace(place.id) }
+                                    }
+                                } label: {
+                                    rowContent
+                                }
+                                .buttonStyle(.plain)
+                            } else {
+                                rowContent
+                            }
 
                             if index < appState.sharedPlaces.count - 1 || appState.myRole.isAdmin {
                                 Divider()
@@ -117,29 +125,31 @@ struct SafeZonesView: View {
                     VStack(spacing: 0) {
                         ForEach(Array(appState.personalZones.enumerated()), id: \.element.id) { index, zone in
                             let icon = SafeZoneIcon.resolve(zone.icon, isShared: false)
-                            HStack(spacing: 12) {
-                                Image(systemName: icon.symbolName)
-                                    .font(.system(size: 16))
-                                    .foregroundStyle(linkColor)
-                                    .frame(width: 24)
-                                Text(zone.name)
-                                    .font(.system(size: 15, weight: .semibold))
-                                    .foregroundStyle(Color(hex: palette.textPrimary))
-                                Spacer()
-                                Text("\(Int(zone.radius)) m")
-                                    .font(.system(size: 13, weight: .medium).monospacedDigit())
-                                    .foregroundStyle(Color(hex: palette.textSecondary))
-                                Menu {
-                                    Button("Delete", role: .destructive) {
-                                        appState.deletePersonalSafeZone(zone.id)
-                                    }
-                                } label: {
+                            Menu {
+                                Button("Delete", role: .destructive) {
+                                    appState.deletePersonalSafeZone(zone.id)
+                                }
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Image(systemName: icon.symbolName)
+                                        .font(.system(size: 16))
+                                        .foregroundStyle(linkColor)
+                                        .frame(width: 24)
+                                    Text(zone.name)
+                                        .font(.system(size: 15, weight: .semibold))
+                                        .foregroundStyle(Color(hex: palette.textPrimary))
+                                    Spacer()
+                                    Text("\(Int(zone.radius)) m")
+                                        .font(.system(size: 13, weight: .medium).monospacedDigit())
+                                        .foregroundStyle(Color(hex: palette.textSecondary))
                                     Image(systemName: "chevron.right")
                                         .font(.system(size: 13, weight: .semibold))
                                         .foregroundStyle(Color(hex: palette.textSecondary))
                                 }
+                                .padding(16)
+                                .contentShape(Rectangle())
                             }
-                            .padding(16)
+                            .buttonStyle(.plain)
 
                             Divider()
                                 .overlay(Color(hex: palette.divider).opacity(0.35))

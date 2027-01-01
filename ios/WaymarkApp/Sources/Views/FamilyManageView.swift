@@ -306,6 +306,7 @@ struct FamilyManageView: View {
             .padding(.bottom, 32)
         }
         .background(Color(hex: palette.background).ignoresSafeArea())
+        .preferredColorScheme(themeStore.appearanceOverride.colorScheme)
         .alert("Sign Out of Waymark?", isPresented: $showSignOutConfirm) {
             Button("Cancel", role: .cancel) {}
             Button("Sign Out", role: .destructive) {

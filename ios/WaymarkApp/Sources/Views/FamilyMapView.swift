@@ -147,10 +147,12 @@ struct FamilyMapView: View {
         }
         .sheet(isPresented: $showSafeZones) {
             SafeZonesView()
+                .preferredColorScheme(themeStore.appearanceOverride.colorScheme)
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showFamilyScreen) {
             FamilyManageView()
+                .preferredColorScheme(themeStore.appearanceOverride.colorScheme)
                 .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: Binding(
