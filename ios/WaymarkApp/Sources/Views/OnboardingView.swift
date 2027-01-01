@@ -14,6 +14,7 @@ struct OnboardingView: View {
         var id: String { rawValue }
     }
 
+    @Namespace private var modeNamespace
     @State private var mode: Mode = .join
     @State private var displayName = ""
     @State private var uriInput = ""
@@ -28,12 +29,12 @@ struct OnboardingView: View {
 
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 24) {
-                // Clean custom segmented mode switcher (no redundant top title)
+                // Clean custom segmented mode switcher with smooth sliding active pill
                 HStack(spacing: 4) {
                     ForEach(Mode.allCases) { m in
                         let selected = mode == m
                         Button {
-                            withAnimation(.easeInOut(duration: 0.18)) {
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.82)) {
                                 mode = m
                                 localError = nil
                             }
@@ -43,10 +44,14 @@ struct OnboardingView: View {
                                 .foregroundStyle(selected ? Color(hex: palette.onAccent) : Color(hex: palette.textSecondary))
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 10)
-                                .background(
-                                    selected ? Color(hex: palette.accentSecondary) : Color.clear,
-                                    in: RoundedRectangle(cornerRadius: theme.cornerRadius.card - 4, style: .continuous)
-                                )
+                                .background {
+                                    if selected {
+                                        RoundedRectangle(cornerRadius: theme.cornerRadius.card - 4, style: .continuous)
+                                            .fill(Color(hex: palette.accentSecondary))
+                                            .matchedGeometryEffect(id: "activeModePill", in: modeNamespace)
+                                    }
+                                }
+                                .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
