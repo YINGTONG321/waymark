@@ -21,6 +21,7 @@ struct OnboardingView: View {
     @State private var serverURLInput = ""
     @State private var recoveryKeyInput = ""
     @State private var showScanner = false
+    @State private var didScanQR = false
     @State private var isWorking = false
     @State private var localError: String?
 
@@ -89,41 +90,11 @@ struct OnboardingView: View {
                             .foregroundStyle(Color(hex: palette.textSecondary))
                             .padding(.horizontal, 4)
 
-                        VStack(spacing: 0) {
-                            Button {
-                                showScanner = true
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "qrcode.viewfinder")
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.accent))
-                                    Text("Scan QR Code")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.accentSecondary))
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.textSecondary))
-                                }
-                                .padding(16)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-
-                            Divider()
-                                .overlay(Color(hex: palette.divider).opacity(0.35))
-                                .padding(.leading, 16)
-
-                            TextField("Paste invite link", text: $uriInput)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.system(size: 14))
-                                .foregroundStyle(Color(hex: palette.textPrimary))
-                                .padding(16)
-                        }
-                        .background(
-                            RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
-                                .fill(Color(hex: palette.surface))
+                        qrCard(
+                            palette: palette,
+                            scanTitle: "Scan QR Code",
+                            scannedTitle: "Invite QR Scanned",
+                            pastePlaceholder: "Paste invite link"
                         )
                     }
 
@@ -134,41 +105,11 @@ struct OnboardingView: View {
                             .foregroundStyle(Color(hex: palette.textSecondary))
                             .padding(.horizontal, 4)
 
-                        VStack(spacing: 0) {
-                            Button {
-                                showScanner = true
-                            } label: {
-                                HStack(spacing: 12) {
-                                    Image(systemName: "qrcode.viewfinder")
-                                        .font(.system(size: 18, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.accent))
-                                    Text("Scan Setup QR")
-                                        .font(.system(size: 15, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.accentSecondary))
-                                    Spacer()
-                                    Image(systemName: "chevron.right")
-                                        .font(.system(size: 13, weight: .semibold))
-                                        .foregroundStyle(Color(hex: palette.textSecondary))
-                                }
-                                .padding(16)
-                                .contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-
-                            Divider()
-                                .overlay(Color(hex: palette.divider).opacity(0.35))
-                                .padding(.leading, 16)
-
-                            TextField("Paste setup link", text: $uriInput)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .font(.system(size: 14))
-                                .foregroundStyle(Color(hex: palette.textPrimary))
-                                .padding(16)
-                        }
-                        .background(
-                            RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
-                                .fill(Color(hex: palette.surface))
+                        qrCard(
+                            palette: palette,
+                            scanTitle: "Scan Setup QR",
+                            scannedTitle: "Setup QR Scanned",
+                            pastePlaceholder: "Paste setup link"
                         )
                     }
 
@@ -247,6 +188,7 @@ struct OnboardingView: View {
             NavigationStack {
                 QRScannerView { code in
                     uriInput = code
+                    didScanQR = true
                     autoSelectMode(for: code)
                     showScanner = false
                 }
@@ -258,6 +200,88 @@ struct OnboardingView: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func qrCard(
+        palette: SelfspacePalette,
+        scanTitle: String,
+        scannedTitle: String,
+        pastePlaceholder: String
+    ) -> some View {
+        VStack(spacing: 0) {
+            if didScanQR && !uriInput.isEmpty {
+                HStack(spacing: 12) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 20, weight: .semibold))
+                        .foregroundStyle(Color(hex: palette.success))
+                    Text(scannedTitle)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Color(hex: palette.textPrimary))
+                    Spacer()
+                }
+                .padding(16)
+
+                Divider()
+                    .overlay(Color(hex: palette.divider).opacity(0.35))
+                    .padding(.leading, 16)
+
+                Button {
+                    showScanner = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "qrcode.viewfinder")
+                            .font(.system(size: 17, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.accent))
+                        Text("Scan Different QR")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textPrimary))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textSecondary))
+                    }
+                    .padding(16)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            } else {
+                Button {
+                    showScanner = true
+                } label: {
+                    HStack(spacing: 12) {
+                        Image(systemName: "qrcode.viewfinder")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.accent))
+                        Text(scanTitle)
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textPrimary))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(Color(hex: palette.textSecondary))
+                    }
+                    .padding(16)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Divider()
+                    .overlay(Color(hex: palette.divider).opacity(0.35))
+                    .padding(.leading, 16)
+
+                TextField(pastePlaceholder, text: $uriInput)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .font(.system(size: 14))
+                    .foregroundStyle(Color(hex: palette.textPrimary))
+                    .padding(16)
+            }
+        }
+        .background(
+            RoundedRectangle(cornerRadius: theme.cornerRadius.card, style: .continuous)
+                .fill(Color(hex: palette.surface))
+        )
     }
 
     private func autoSelectMode(for uri: String) {
