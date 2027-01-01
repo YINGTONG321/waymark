@@ -6,8 +6,7 @@ struct FamilyMapView: View {
     @EnvironmentObject private var appState: AppState
 
     @State private var cameraPosition: MapCameraPosition = .automatic
-    @State private var lastFocusedCoordinate: CLLocationCoordinate2D?
-    @State private var cameraTransitionTask: Task<Void, Never>?
+    @State private var focusTarget: CameraFocusTarget?
     @State private var showSafeZones = false
     @State private var showFamilySheet = false
 
@@ -40,6 +39,36 @@ struct FamilyMapView: View {
                 .mapControls {
                     MapCompass()
                     MapUserLocationButton()
+                }
+                .mapCameraKeyframeAnimator(trigger: focusTarget) { initialCamera in
+                    let target = focusTarget?.coordinate ?? initialCamera.centerCoordinate
+                    let start = initialCamera.centerCoordinate
+                    let meters = SafeZoneRules.distanceMeters(
+                        lat1: start.latitude, lon1: start.longitude,
+                        lat2: target.latitude, lon2: target.longitude
+                    )
+                    let targetDistance = 1200.0
+                    let isLongHop = meters > 1500
+                    let totalDuration = isLongHop ? min(max(0.85, meters / 18_000.0), 1.35) : 0.65
+                    let peakDistance = isLongHop
+                        ? min(max(meters * 1.9, 3200.0), 60_000.0)
+                        : max(initialCamera.distance, targetDistance)
+
+                    KeyframeTrack(\MapCamera.centerCoordinate.latitude) {
+                        CubicKeyframe(target.latitude, duration: totalDuration)
+                    }
+                    KeyframeTrack(\MapCamera.centerCoordinate.longitude) {
+                        CubicKeyframe(target.longitude, duration: totalDuration)
+                    }
+                    KeyframeTrack(\MapCamera.distance) {
+                        if isLongHop {
+                            // One continuous parabolic glide: gently rise mid-flight and settle back down.
+                            CubicKeyframe(peakDistance, duration: totalDuration * 0.45)
+                            CubicKeyframe(targetDistance, duration: totalDuration * 0.55)
+                        } else {
+                            CubicKeyframe(targetDistance, duration: totalDuration)
+                        }
+                    }
                 }
 
                 // Minimal bottom member strip showing Safe Zone & battery status.
@@ -100,44 +129,18 @@ struct FamilyMapView: View {
 
     private func focus(on member: DecryptedMember) {
         guard let loc = member.location else { return }
-        let target = CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
-        let targetCamera = MapCamera(centerCoordinate: target, distance: 1200)
+        focusTarget = CameraFocusTarget(
+            coordinate: CLLocationCoordinate2D(latitude: loc.lat, longitude: loc.lon)
+        )
+    }
+}
 
-        cameraTransitionTask?.cancel()
+private struct CameraFocusTarget: Equatable {
+    let id = UUID()
+    let coordinate: CLLocationCoordinate2D
 
-        // When switching between distant zoomed-in members, arc smoothly out over the midpoint first.
-        if let prev = lastFocusedCoordinate {
-            let meters = SafeZoneRules.distanceMeters(
-                lat1: prev.latitude, lon1: prev.longitude,
-                lat2: target.latitude, lon2: target.longitude
-            )
-            if meters > 1200 {
-                let midpoint = CLLocationCoordinate2D(
-                    latitude: (prev.latitude + target.latitude) / 2,
-                    longitude: (prev.longitude + target.longitude) / 2
-                )
-                let arcDistance = min(max(meters * 2.4, 3500), 80_000)
-                let arcCamera = MapCamera(centerCoordinate: midpoint, distance: arcDistance)
-
-                cameraTransitionTask = Task { @MainActor in
-                    withAnimation(.easeInOut(duration: 0.42)) {
-                        cameraPosition = .camera(arcCamera)
-                    }
-                    try? await Task.sleep(for: .milliseconds(360))
-                    guard !Task.isCancelled else { return }
-                    withAnimation(.easeInOut(duration: 0.58)) {
-                        cameraPosition = .camera(targetCamera)
-                    }
-                }
-                lastFocusedCoordinate = target
-                return
-            }
-        }
-
-        withAnimation(.easeInOut(duration: 0.55)) {
-            cameraPosition = .camera(targetCamera)
-        }
-        lastFocusedCoordinate = target
+    static func == (lhs: CameraFocusTarget, rhs: CameraFocusTarget) -> Bool {
+        lhs.id == rhs.id
     }
 }
 
